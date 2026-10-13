@@ -9,8 +9,8 @@ export default function New() {
   const stilo = smia(isMobile); 
 
   const BASE_GRID_UNIT = 1;
-  const DESKTOP_COLS = 1500; 
-  const DESKTOP_ROWS = 190;
+  const DESKTOP_COLS = 3002; 
+  const DESKTOP_ROWS = 291;
   const RULER_HEIGHT = 30; 
 
   const [zoom, setZoom] = useState<number>(1);

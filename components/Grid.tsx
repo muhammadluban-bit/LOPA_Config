@@ -23,8 +23,8 @@ function Grid({
   const numericWidth = Number(width);
   const numericHeight = Number(height);
 
-  // 20 small squares * 5px = 100px base distance between each 100 STA marker
-  const pxPerMarker = 100; 
+  // 100 small squares * 2px = 200px base distance between each 100 STA marker
+  const pxPerMarker = 200; 
   const staIncrement = 100;
 
   // Calculate how many markers fit along the active long axis
@@ -40,13 +40,13 @@ function Grid({
     <View style={[styles.gridContainer, { width: numericWidth, height: numericHeight, alignSelf: 'flex-start' }]}>
       <Svg style={styles.svgOverlay} width={numericWidth} height={numericHeight}>
         <Defs>
-          <Pattern id="minorGrid" width={5} height={5} patternUnits="userSpaceOnUse">
-            <Path d="M 5 0 L 0 0 0 5" fill="none" stroke="#d0d0d0" strokeWidth="0.5" />
+          <Pattern id="minorGrid" width={2} height={2} patternUnits="userSpaceOnUse">
+            <Path d="M 2 0 L 0 0 0 2" fill="none" stroke="#d0d0d0" strokeWidth="0.5" />
           </Pattern>
           
-          <Pattern id="majorGrid" width={25} height={25} patternUnits="userSpaceOnUse">
-            <Rect width={25} height={25} fill="url(#minorGrid)" />
-            <Path d="M 25 0 L 0 0 0 25" fill="none" stroke="#888888" strokeWidth="1" />
+          <Pattern id="majorGrid" width={20} height={20} patternUnits="userSpaceOnUse">
+            <Rect width={20} height={20} fill="url(#minorGrid)" />
+            <Path d="M 20 0 L 0 0 0 20" fill="none" stroke="#888888" strokeWidth="1" />
           </Pattern>
         </Defs>
 

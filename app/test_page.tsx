@@ -1,21 +1,34 @@
-// ==========================================
-// SNIPPET 1: BATCH SPACING EDITOR COMPONENT
-// ==========================================
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, TextInput, TouchableOpacity } from 'react-native';
+import { GestureDetector, Gesture } from 'react-native-gesture-handler';
+import Animated, { useSharedValue, useAnimatedStyle, withSpring, runOnJS } from 'react-native-reanimated';
 
+// ==========================================
+// 1. TYPES & BATCH SPACING EDITOR COMPONENT
+// ==========================================
 interface BatchEditorProps {
   selectedCols: number[];
   value: string;
   onChangeText: (text: string) => void;
   onApply: () => void;
   onClearSelection: () => void;
+  onDelete: () => void;
+  customColumnGaps: Record<number, number>; // Added to track current pixel gaps
+  defaultGap: number;                        // Added to fallback to standard layout gap
 }
 
-function BatchSpacingEditor({ selectedCols, value, onChangeText, onApply, onClearSelection }: BatchEditorProps) {
+function BatchSpacingEditor({ 
+  selectedCols, 
+  value, 
+  onChangeText, 
+  onApply, 
+  onClearSelection, 
+  onDelete,
+  customColumnGaps,
+  defaultGap
+}: BatchEditorProps) {
   if (selectedCols.length === 0) return null;
 
-  // Format the list of active column names cleanly for display (e.g. "C1, C2")
   const columnLabels = selectedCols.map(idx => `C${idx + 1}`).join(', ');
 
   return (
@@ -36,6 +49,21 @@ function BatchSpacingEditor({ selectedCols, value, onChangeText, onApply, onClea
         <TouchableOpacity style={[editorStyles.saveButton, { backgroundColor: '#64748b' }]} onPress={onClearSelection}>
           <Text style={editorStyles.buttonText}>Clear</Text>
         </TouchableOpacity>
+        <TouchableOpacity style={[editorStyles.saveButton, { backgroundColor: '#ef4444' }]} onPress={onDelete}>
+          <Text style={editorStyles.buttonText}>Delete</Text>
+        </TouchableOpacity>
+      </View>
+      
+      {/* Bottom half display tracking active pixel values */}
+      <View style={editorStyles.infoRow}>
+        {selectedCols.map(idx => {
+          const currentPx = customColumnGaps[idx] ?? defaultGap;
+          return (
+            <Text key={`info-${idx}`} style={editorStyles.infoText}>
+              C{idx + 1}: <Text style={{ color: '#38bdf8' }}>{currentPx}px</Text>
+            </Text>
+          );
+        })}
       </View>
     </View>
   );
@@ -47,20 +75,20 @@ const editorStyles = StyleSheet.create({
   editorRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   editorInput: { backgroundColor: '#fff', borderRadius: 4, paddingHorizontal: 12, paddingVertical: 4, width: 90, textAlign: 'center', color: '#000' },
   saveButton: { backgroundColor: '#22c55e', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 4 },
-  buttonText: { color: '#fff', fontWeight: 'bold', fontSize: 12 }
+  buttonText: { color: '#fff', fontWeight: 'bold', fontSize: 12 },
+  infoRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 10, borderTopWidth: 1, borderTopColor: '#334155', paddingTop: 8, width: '100%' },
+  infoText: { color: '#94a3b8', fontSize: 11, fontWeight: '600' }
 });
 // ==========================================
-// SNIPPET 2: BATCH SELECTION WORKSPACE ENGINE
+// 2. WORKSPACE ENGINE & ENTRY CANVAS SCREEN
 // ==========================================
-import { GestureDetector, Gesture } from 'react-native-gesture-handler';
-import Animated, { useSharedValue, useAnimatedStyle, withSpring, runOnJS } from 'react-native-reanimated';
-
 const GRID_SIZE = 20; 
 const ASSET_SIZE = 50; 
 const HEADER_HEIGHT = 30;
 const PADDING_SIZE = 8;
+const ROW_COUNT = 3; 
 
-function ManualSpacingContainer({ initialX, initialY }: { initialX: number; initialY: number }) {
+export function ManualSpacingContainer({ initialX, initialY }: { initialX: number; initialY: number }) {
   const translateX = useSharedValue(initialX);
   const translateY = useSharedValue(initialY);
   const contextX = useSharedValue(0);
@@ -71,11 +99,7 @@ function ManualSpacingContainer({ initialX, initialY }: { initialX: number; init
   const [currentWidth, setCurrentWidth] = useState(540);
   const [toggledSlots, setToggledSlots] = useState<Record<string, boolean>>({});
   const [defaultGap] = useState<number>(8);
-  
-  // Custom spacing parameters map
   const [customColumnGaps, setCustomColumnGaps] = useState<Record<number, number>>({ 1: 30, 3: 50 });
-
-  // State arrays managing multiple selection indexes
   const [selectedCols, setSelectedCols] = useState<number[]>([]);
   const [tempGapValue, setTempGapValue] = useState<string>('');
 
@@ -96,7 +120,6 @@ function ManualSpacingContainer({ initialX, initialY }: { initialX: number; init
     width: width.value,
   }));
 
-  // Dynamic layout constraint parsing bounds
   const availableWidth = currentWidth - (PADDING_SIZE * 2);
   let accumulatedWidth = 0, colsCount = 0;
   while (accumulatedWidth + ASSET_SIZE <= availableWidth) {
@@ -105,7 +128,6 @@ function ManualSpacingContainer({ initialX, initialY }: { initialX: number; init
   }
   const totalCols = Math.max(1, colsCount);
 
-  // High level multi-select controller toggle logic
   const handleColumnIndicatorPress = (colIdx: number) => {
     setSelectedCols(prev => 
       prev.includes(colIdx) ? prev.filter(idx => idx !== colIdx) : [...prev, colIdx].sort((a, b) => a - b)
@@ -116,9 +138,21 @@ function ManualSpacingContainer({ initialX, initialY }: { initialX: number; init
     const numericValue = Math.max(0, Number(tempGapValue) || 0);
     setCustomColumnGaps(prev => {
       const updated = { ...prev };
-      selectedCols.forEach(idx => {
-        updated[idx] = numericValue;
-      });
+      selectedCols.forEach(idx => { updated[idx] = numericValue; });
+      return updated;
+    });
+    setSelectedCols([]);
+    setTempGapValue('');
+  };
+
+  const deleteSelectedColumns = () => {
+    setToggledSlots(prev => {
+      const updated = { ...prev };
+      for (let rIdx = 0; rIdx < ROW_COUNT; rIdx++) {
+        selectedCols.forEach(cIdx => {
+          updated[`${rIdx}-${cIdx}`] = true; 
+        });
+      }
       return updated;
     });
     setSelectedCols([]);
@@ -130,7 +164,8 @@ function ManualSpacingContainer({ initialX, initialY }: { initialX: number; init
       <BatchSpacingEditor 
         selectedCols={selectedCols} value={tempGapValue} onChangeText={setTempGapValue}
         onClearSelection={() => { setSelectedCols([]); setTempGapValue(''); }}
-        onApply={applyBatchSpacing}
+        onApply={applyBatchSpacing} onDelete={deleteSelectedColumns}
+        customColumnGaps={customColumnGaps} defaultGap={defaultGap}
       />
 
       <Animated.View style={[containerStyles.boxContainer, containerStyle]}>
@@ -139,7 +174,6 @@ function ManualSpacingContainer({ initialX, initialY }: { initialX: number; init
         </GestureDetector>
 
         <View style={containerStyles.contentGrid}>
-          {/* Header Row: Multi-Select Columns Indicators */}
           <View style={containerStyles.rowWrapper}>
             {Array.from({ length: totalCols }).map((_, cIdx) => {
               const isSelected = selectedCols.includes(cIdx);
@@ -147,23 +181,16 @@ function ManualSpacingContainer({ initialX, initialY }: { initialX: number; init
               return (
                 <TouchableOpacity 
                   key={`sel-${cIdx}`} 
-                  style={[
-                    containerStyles.colIndicator, 
-                    { marginRight: rightMargin },
-                    isSelected && containerStyles.colIndicatorSelected
-                  ]} 
+                  style={[containerStyles.colIndicator, { marginRight: rightMargin }, isSelected && containerStyles.colIndicatorSelected]} 
                   onPress={() => handleColumnIndicatorPress(cIdx)}
                 >
-                  <Text style={[containerStyles.indicatorText, isSelected && containerStyles.indicatorTextSelected]}>
-                    C{cIdx + 1}
-                  </Text>
+                  <Text style={[containerStyles.indicatorText, isSelected && containerStyles.indicatorTextSelected]}>C{cIdx + 1}</Text>
                 </TouchableOpacity>
               );
             })}
           </View>
 
-          {/* Render Active Core Template Container Asset Grid Matrix */}
-          {Array.from({ length: 3 }).map((_, rIdx) => (
+          {Array.from({ length: ROW_COUNT }).map((_, rIdx) => (
             <View key={`row-${rIdx}`} style={containerStyles.rowWrapper}>
               {Array.from({ length: totalCols }).map((_, cIdx) => {
                 const key = `${rIdx}-${cIdx}`, isDeleted = toggledSlots[key];
@@ -179,6 +206,17 @@ function ManualSpacingContainer({ initialX, initialY }: { initialX: number; init
         </View>
         <GestureDetector gesture={resizeGesture}><View style={containerStyles.resizeHandleRight} /></GestureDetector>
       </Animated.View>
+    </View>
+  );
+}
+
+export default function CanvasScreen() {
+  return (
+    <View style={screenStyles.container}>
+      <View style={screenStyles.canvas}>
+        <View style={[StyleSheet.absoluteFill, screenStyles.gridBackground]} />
+        <ManualSpacingContainer initialX={40} initialY={40} />
+      </View>
     </View>
   );
 }
@@ -199,24 +237,9 @@ const containerStyles = StyleSheet.create({
   addText: { fontSize: 18, color: '#94a3b8', fontWeight: '600' },
   resizeHandleRight: { position: 'absolute', right: 0, top: HEADER_HEIGHT, bottom: 0, width: 12, backgroundColor: '#475569', borderTopLeftRadius: 4, borderBottomRightRadius: 11, opacity: 0.8 }
 });
-// ==========================================
-// SNIPPET 3: SCREEN DISPLAY ENTRY COMPONENT
-// ==========================================
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-
-export default function CanvasScreen() {
-  return (
-    <GestureHandlerRootView style={screenStyles.container}>
-      <View style={screenStyles.canvas}>
-        <View style={[StyleSheet.absoluteFill, screenStyles.gridBackground]} />
-        <ManualSpacingContainer initialX={40} initialY={40} />
-      </View>
-    </GestureHandlerRootView>
-  );
-}
 
 const screenStyles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#1e1e24' },
+  container: { flex: 1, backgroundColor: '#5d5d64' },
   canvas: { flex: 1, position: 'relative' },
   gridBackground: { backgroundColor: '#f4f4f6', opacity: 0.3 }
 });
