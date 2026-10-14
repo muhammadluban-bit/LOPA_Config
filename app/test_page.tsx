@@ -70,7 +70,7 @@ function BatchSpacingEditor({
 }
 
 const editorStyles = StyleSheet.create({
-  editorOverlay: { position: 'absolute', top: 10, left: '10%', right: '10%', backgroundColor: '#1e293b', padding: 12, borderRadius: 8, zIndex: 999, alignItems: 'center', borderWidth: 1, borderColor: '#475569' },
+  editorOverlay: { position: 'absolute', top: 1, left: '10%', right: '10%', backgroundColor: '#1e293b', padding: 12, borderRadius: 8, zIndex: 999, alignItems: 'center', borderWidth: 1, borderColor: '#475569' },
   editorText: { color: '#fff', marginBottom: 8, fontSize: 13, fontWeight: 'bold' },
   editorRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   editorInput: { backgroundColor: '#fff', borderRadius: 4, paddingHorizontal: 12, paddingVertical: 4, width: 90, textAlign: 'center', color: '#000' },
