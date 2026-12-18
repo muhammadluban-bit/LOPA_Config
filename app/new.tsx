@@ -8,12 +8,15 @@ import {
   ScrollView,
   Platform,
 } from 'react-native';
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useCallback } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { smia } from '../styles/styles.new';
 import Grid from '../components/Grid';
 import AircraftSelector from '../components/AircraftSelector';
 import LopaCanvas from '../components/LopaCanvas';
+import DockSpawnerItem, {
+  GridViewportInfo,
+} from '../components/DockSpawnerItem';
 import { AIRCRAFT_LIST } from '../data/aircraftConfigs';
 import { useLopaCanvas } from '../hooks/useLopaCanvas';
 
@@ -23,7 +26,6 @@ export default function New() {
   const stilo = smia(isMobile);
 
   const RULER_HEIGHT = 30;
-  const DOCK_HEADROOM = 100;
 
   const {
     activeAircraft,
@@ -32,8 +34,7 @@ export default function New() {
     setActiveCategoryIdx,
     selectAircraft,
     squares,
-    spawnerKeys,
-    spawnItem,
+    spawnPlacedItem,
     placeInZone,
     clearZone,
     destroyItem,
@@ -44,16 +45,35 @@ export default function New() {
 
   const verticalScrollRef = useRef<ScrollView>(null);
   const horizontalScrollRef = useRef<ScrollView>(null);
+  const gridWrapperRef = useRef<View>(null);
+  const gridOriginRef = useRef({ x: 0, y: 0 });
 
   const scrollPosition = useRef({ x: 0, y: 0 });
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0, scrollX: 0, scrollY: 0 });
 
+  const measureGridOrigin = useCallback(() => {
+    gridWrapperRef.current?.measureInWindow((x, y) => {
+      gridOriginRef.current = { x, y };
+    });
+  }, []);
+
+  const getViewportInfo = useCallback((): GridViewportInfo => {
+    measureGridOrigin();
+    return {
+      originX: gridOriginRef.current.x,
+      originY: gridOriginRef.current.y,
+      rulerHeight: RULER_HEIGHT,
+      zoom,
+      isMobile,
+      canvasHeight: activeAircraft.canvasHeight,
+    };
+  }, [measureGridOrigin, zoom, isMobile, activeAircraft.canvasHeight]);
+
   const zoomIn = () => setZoom((z) => Math.min(z * 1.2, 5));
   const zoomOut = () => setZoom((z) => Math.max(z / 1.2, 0.2));
   const handleReset = () => setZoom(1);
 
-  // Grid dimensions now follow the selected aircraft's LOPA size
   const canvasWidth = useMemo(() => {
     const baseCols = isMobile
       ? activeAircraft.canvasHeight
@@ -87,11 +107,14 @@ export default function New() {
     const deltaX = e.clientX - dragStart.current.x;
     const deltaY = e.clientY - dragStart.current.y;
 
-    const targetX = dragStart.current.scrollX - deltaX;
-    const targetY = dragStart.current.scrollY - deltaY;
-
-    horizontalScrollRef.current?.scrollTo({ x: targetX, animated: false });
-    verticalScrollRef.current?.scrollTo({ y: targetY, animated: false });
+    horizontalScrollRef.current?.scrollTo({
+      x: dragStart.current.scrollX - deltaX,
+      animated: false,
+    });
+    verticalScrollRef.current?.scrollTo({
+      y: dragStart.current.scrollY - deltaY,
+      animated: false,
+    });
   };
 
   const handleMouseUpOrLeave = () => {
@@ -100,15 +123,19 @@ export default function New() {
 
   const handleWebWheel = (e: any) => {
     if (!isHandToolActive && Platform.OS === 'web') {
-      const nextY = scrollPosition.current.y + e.deltaY;
-      const nextX = scrollPosition.current.x + e.deltaX;
-      verticalScrollRef.current?.scrollTo({ y: nextY, animated: false });
-      horizontalScrollRef.current?.scrollTo({ x: nextX, animated: false });
+      verticalScrollRef.current?.scrollTo({
+        y: scrollPosition.current.y + e.deltaY,
+        animated: false,
+      });
+      horizontalScrollRef.current?.scrollTo({
+        x: scrollPosition.current.x + e.deltaX,
+        animated: false,
+      });
     }
   };
 
   return (
-    <GestureHandlerRootView style={stilo.container}>
+    <GestureHandlerRootView style={{ flex: 1 }}>
       <View style={stilo.container}>
         <View style={stilo.header}>
           <View style={stilo.navLinksContainer}>
@@ -127,7 +154,6 @@ export default function New() {
             </TouchableOpacity>
           </View>
         </View>
-
         <View style={[stilo.box, stilo.box1, { overflow: 'hidden' }]}>
           <View style={stilo.controls}>
             <Pressable
@@ -163,6 +189,7 @@ export default function New() {
             scrollEnabled={!isHandToolActive}
             onScroll={(e) => {
               scrollPosition.current.y = e.nativeEvent.contentOffset.y;
+              measureGridOrigin();
             }}
             scrollEventThrottle={16}>
             <ScrollView
@@ -173,6 +200,7 @@ export default function New() {
               scrollEnabled={!isHandToolActive}
               onScroll={(e) => {
                 scrollPosition.current.x = e.nativeEvent.contentOffset.x;
+                measureGridOrigin();
               }}
               scrollEventThrottle={16}>
               <View
@@ -186,8 +214,6 @@ export default function New() {
                   },
                 })}
                 style={{
-                  paddingTop: isMobile ? 0 : DOCK_HEADROOM * zoom,
-                  paddingLeft: isMobile ? DOCK_HEADROOM * zoom : 0,
                   cursor: isHandToolActive
                     ? isDragging.current
                       ? 'grabbing'
@@ -196,6 +222,8 @@ export default function New() {
                   userSelect: isHandToolActive ? 'none' : 'auto',
                 }}>
                 <View
+                  ref={gridWrapperRef}
+                  onLayout={measureGridOrigin}
                   style={{
                     width: canvasWidth,
                     height: canvasHeight,
@@ -211,14 +239,11 @@ export default function New() {
                   />
                   <LopaCanvas
                     aircraft={activeAircraft}
-                    activeCategory={activeCategory}
                     squares={squares}
-                    spawnerKeys={spawnerKeys}
                     rulerHeight={RULER_HEIGHT}
                     zoom={zoom}
                     isMobile={isMobile}
                     isHandToolActive={isHandToolActive}
-                    onSpawnItem={spawnItem}
                     onPlaceInZone={placeInZone}
                     onClearZone={clearZone}
                     onDestroyItem={destroyItem}
@@ -229,7 +254,10 @@ export default function New() {
           </ScrollView>
         </View>
 
-        <View style={[stilo.box, stilo.box2, localStyles.controlTray]}>
+        <View
+          style={[stilo.box, stilo.box2, localStyles.controlTray]}
+          onTouchStart={measureGridOrigin}
+          {...Platform.select({ web: { onPointerDown: measureGridOrigin } })}>
           <AircraftSelector
             options={AIRCRAFT_LIST}
             selectedId={activeAircraft.id}
@@ -250,6 +278,20 @@ export default function New() {
               </TouchableOpacity>
             ))}
           </View>
+
+          <View style={localStyles.dockRow}>
+            {activeCategory.subTypes.map((sub) => (
+              <DockSpawnerItem
+                key={`${activeAircraft.id}-${sub.id}`}
+                subType={sub}
+                category={activeCategory}
+                zones={activeAircraft.zones}
+                allItems={squares}
+                getViewportInfo={getViewportInfo}
+                onDropInZone={spawnPlacedItem}
+              />
+            ))}
+          </View>
         </View>
       </View>
     </GestureHandlerRootView>
@@ -261,6 +303,7 @@ const localStyles = StyleSheet.create({
     justifyContent: 'flex-start',
     alignItems: 'center',
     zIndex: 50,
+    overflow: 'visible',
   },
   selectorContainer: {
     flexDirection: 'row',
@@ -282,5 +325,14 @@ const localStyles = StyleSheet.create({
     color: '#FFF',
     fontWeight: 'bold',
     fontSize: 12,
+  },
+  dockRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 14,
+    marginTop: 14,
+    zIndex: 100,
   },
 });

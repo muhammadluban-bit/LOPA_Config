@@ -1,34 +1,17 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import {
-  AircraftConfig,
-  CatalogCategory,
-  ItemSubType,
-  PlacedItem,
-} from '../types/lopa';
-import {
-  DOCK_Y,
-  findOriginalDockX,
-  getDockXPosition,
-} from '../utils/layoutMath';
+import { AircraftConfig, PlacedItem } from '../types/lopa';
+import { DOCK_Y, findOriginalDockX } from '../utils/layoutMath';
 import DashedRectangle from './DashedRectangle';
 import DraggableSquare from './DraggableSquare';
 
 interface LopaCanvasProps {
   aircraft: AircraftConfig;
-  activeCategory: CatalogCategory;
   squares: PlacedItem[];
-  spawnerKeys: Record<string, string>;
   rulerHeight: number;
   zoom: number;
   isMobile: boolean;
   isHandToolActive: boolean;
-  onSpawnItem: (
-    sub: ItemSubType,
-    category: CatalogCategory,
-    x: number,
-    y: number
-  ) => void;
   onPlaceInZone: (
     squareId: string,
     rectId: string,
@@ -41,14 +24,11 @@ interface LopaCanvasProps {
 
 export default function LopaCanvas({
   aircraft,
-  activeCategory,
   squares,
-  spawnerKeys,
   rulerHeight,
   zoom,
   isMobile,
   isHandToolActive,
-  onSpawnItem,
   onPlaceInZone,
   onClearZone,
   onDestroyItem,
@@ -76,53 +56,6 @@ export default function LopaCanvas({
             : [{ scale: zoom }],
         },
       ]}>
-      {/* Spawner Dock Items */}
-      {activeCategory.subTypes.map((sub, idx) => {
-        const currentId = spawnerKeys[sub.id];
-        const dockX = getDockXPosition(
-          idx,
-          activeCategory.subTypes.length,
-          canvasWidth
-        );
-
-        const existingSquare = squares.find((sq) => sq.id === currentId);
-        const activeSquare: PlacedItem = existingSquare ?? {
-          id: currentId,
-          isPlaced: false,
-          parentRectId: null,
-          xPos: dockX,
-          yPos: DOCK_Y,
-          typeConfig: {
-            type: sub.id,
-            label: sub.label,
-            color: activeCategory.color,
-            width: sub.width,
-            height: sub.height,
-          },
-        };
-
-        return (
-          <DraggableSquare
-            key={sub.id}
-            item={activeSquare}
-            allItems={squares}
-            zones={zones}
-            canvasWidth={canvasWidth}
-            canvasHeight={canvasHeight}
-            defaultSpawnX={dockX}
-            defaultSpawnY={DOCK_Y}
-            zoom={zoom}
-            isMobile={isMobile}
-            disabled={isHandToolActive}
-            onPlacedInZone={onPlaceInZone}
-            onClearZone={() => onClearZone(activeSquare.id)}
-            onSpawnNext={() => onSpawnItem(sub, activeCategory, dockX, DOCK_Y)}
-            onDestroy={() => onDestroyItem(activeSquare.id)}
-            isDockMenuMode={!existingSquare}
-          />
-        );
-      })}
-
       {/* Dashed Drop Zones */}
       {zones.map((rect) => (
         <View
@@ -142,13 +75,8 @@ export default function LopaCanvas({
         </View>
       ))}
 
-      {/* Placed Interactive Squares */}
+      {/* Placed Interactive Squares (succumb to zoom & mobile rotation) */}
       {squares.map((square) => {
-        const isMenuTemplate = activeCategory.subTypes.some(
-          (sub) => spawnerKeys[sub.id] === square.id
-        );
-        if (isMenuTemplate) return null;
-
         const originalDockX = findOriginalDockX(
           square.typeConfig.type,
           catalog,

@@ -112,6 +112,38 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
     [updateCurrentSquares]
   );
 
+  const spawnPlacedItem = useCallback(
+  (
+    sub: ItemSubType,
+    category: CatalogCategory,
+    rectId: string,
+    finalX: number,
+    finalY: number
+    ) => {
+      const newId = makeSpawnId(sub.id);
+      updateCurrentSquares((prev) => [
+        ...prev,
+        {
+          id: newId,
+          isPlaced: true,
+          parentRectId: rectId,
+          xPos: finalX,
+          yPos: finalY,
+          typeConfig: {
+            type: sub.id,
+            label: sub.label,
+            color: category.color,
+            width: sub.width,
+            height: sub.height,
+            },
+          },
+        ]);
+      },
+      [updateCurrentSquares]
+  );
+
+
+
   return {
     activeAircraft,
     activeCategory,
@@ -124,5 +156,6 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
     placeInZone,
     clearZone,
     destroyItem,
+    spawnPlacedItem,
   };
 }
