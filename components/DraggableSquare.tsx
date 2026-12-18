@@ -7,7 +7,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { PlacedItem, ZoneRect } from '../types/lopa';
+import { PlacedItem, ZoneRect } from '../data/lopa';
 
 interface DraggableSquareProps {
   item: PlacedItem;

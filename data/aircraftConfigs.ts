@@ -1,0 +1,97 @@
+import { AircraftConfig } from '../types/lopa';
+
+export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
+  a320: {
+    id: 'a320',
+    name: 'Airbus A320',
+    canvasWidth: 760,
+    canvasHeight: 300,
+    zones: [
+      { id: 'left-vert', label: 'FWD', top: 35, left: 20, width: 85, height: 230 },
+      { id: 'top-row', label: 'UPPER', top: 35, left: 125, width: 410, height: 100 },
+      { id: 'bot-row', label: 'LOWER', top: 165, left: 125, width: 410, height: 100 },
+      { id: 'top-end', label: 'A1', top: 35, left: 550, width: 85, height: 100 },
+      { id: 'bot-end', label: 'A2', top: 165, left: 550, width: 85, height: 100 },
+      { id: 'right-vert', label: 'AFT', top: 55, left: 650, width: 85, height: 190 },
+    ],
+    catalog: [
+      {
+        category: 'lavatory',
+        label: 'LAV',
+        color: '#0052CC',
+        subTypes: [
+          { id: 'lav-a', label: 'LAV A', width: 60, height: 60 },
+          { id: 'lav-d', label: 'LAV D', width: 65, height: 60 },
+          { id: 'lav-e', label: 'LAV E', width: 70, height: 65 },
+        ],
+      },
+      {
+        category: 'galley',
+        label: 'GAL',
+        color: '#FFAB00',
+        subTypes: [
+          { id: 'gal-g1', label: 'G1', width: 80, height: 60 },
+          { id: 'gal-g2', label: 'G2', width: 85, height: 60 },
+          { id: 'gal-g3', label: 'G3', width: 90, height: 65 },
+          { id: 'gal-g5', label: 'G5', width: 95, height: 70 },
+        ],
+      },
+      {
+        category: 'seating',
+        label: 'SEA',
+        color: '#36B37E',
+        subTypes: [
+          { id: 'sea-eco', label: 'EC', width: 45, height: 45 },
+          { id: 'sea-peco', label: 'PEC', width: 52, height: 52 },
+          { id: 'sea-biz', label: 'BC', width: 65, height: 65 },
+        ],
+      },
+    ],
+  },
+
+  b777: {
+    id: 'b777',
+    name: 'Boeing 777',
+    canvasWidth: 980,
+    canvasHeight: 410,
+    zones: [
+      { id: 'fwd-zone', label: 'FWD', top: 40, left: 20, width: 95, height: 330 },
+      { id: 'upper-row', label: 'UPPER', top: 40, left: 135, width: 690, height: 95 },
+      { id: 'center-row', label: 'CENTER', top: 158, left: 135, width: 690, height: 95 },
+      { id: 'lower-row', label: 'LOWER', top: 275, left: 135, width: 690, height: 95 },
+      { id: 'aft-zone', label: 'AFT', top: 65, left: 845, width: 105, height: 280 },
+    ],
+    catalog: [
+      {
+        category: 'lavatory',
+        label: 'LAV',
+        color: '#0052CC',
+        subTypes: [
+          { id: 'lav-w1', label: 'LAV W1', width: 75, height: 75 },
+          { id: 'lav-prm', label: 'LAV PRM', width: 90, height: 80 },
+        ],
+      },
+      {
+        category: 'galley',
+        label: 'GAL',
+        color: '#FFAB00',
+        subTypes: [
+          { id: 'gal-wb1', label: 'WB-G1', width: 110, height: 75 },
+          { id: 'gal-wb2', label: 'WB-G2', width: 130, height: 80 },
+        ],
+      },
+      {
+        category: 'seating',
+        label: 'SEA',
+        color: '#36B37E',
+        subTypes: [
+          { id: 'sea-eco', label: 'EC', width: 45, height: 45 },
+          { id: 'sea-biz', label: 'BC', width: 70, height: 70 },
+          { id: 'sea-first', label: 'FC SUITE', width: 85, height: 80 },
+        ],
+      },
+    ],
+  },
+};
+
+export const AIRCRAFT_LIST = Object.values(AIRCRAFT_CONFIGS);

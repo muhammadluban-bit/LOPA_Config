@@ -1,0 +1,128 @@
+import { useState, useCallback } from 'react';
+import { AIRCRAFT_CONFIGS } from '../data/aircraftConfigs';
+import { CatalogCategory, ItemSubType, PlacedItem } from '../types/lopa';
+
+let spawnCounter = 0;
+const makeSpawnId = (subTypeId: string) =>
+  `spawn-${subTypeId}-${Date.now()}-${++spawnCounter}`;
+
+function buildInitialSpawnerKeys(): Record<string, string> {
+  const keys: Record<string, string> = {};
+  Object.values(AIRCRAFT_CONFIGS).forEach((aircraft) =>
+    aircraft.catalog.forEach((cat) =>
+      cat.subTypes.forEach((sub) => {
+        if (!keys[sub.id]) keys[sub.id] = makeSpawnId(sub.id);
+      })
+    )
+  );
+  return keys;
+}
+
+export function useLopaCanvas(initialAircraftId = 'a320') {
+  const [selectedAircraftId, setSelectedAircraftId] = useState(initialAircraftId); // aircraft you selected from dropdown (a320 default)
+  const [activeCategoryIdx, setActiveCategoryIdx] = useState(0); // tab LAV, SEA, etc.
+
+  // Stores placed squares separately per aircraft ID
+  const [layoutsByAircraft, setLayoutsByAircraft] = useState<
+    Record<string, PlacedItem[]>
+  >({}); //dictionary ({ a320: [...], b777: [...] })
+
+  const [spawnerKeys, setSpawnerKeys] = useState<Record<string, string>>(
+    buildInitialSpawnerKeys
+  ); //e.g. {'lav-a': 'spawn-lav-a-1734284500-1','lav-d': 'spawn-lav-d-1734284500-2'}
+
+  const activeAircraft = AIRCRAFT_CONFIGS[selectedAircraftId];
+  const activeCategory =
+    activeAircraft.catalog[activeCategoryIdx] ?? activeAircraft.catalog[0];//categories available from activeAircraft
+  const squares = layoutsByAircraft[selectedAircraftId] ?? []; //id, isPlaced, parentRectId etc.(see const)
+
+  const selectAircraft = useCallback((aircraftId: string) => {
+    setSelectedAircraftId(aircraftId);
+    setActiveCategoryIdx(0);
+  }, []);
+
+  const updateCurrentSquares = useCallback(
+    (updater: (prev: PlacedItem[]) => PlacedItem[]) => {
+      setLayoutsByAircraft((prev) => ({
+        ...prev,
+        [selectedAircraftId]: updater(prev[selectedAircraftId] ?? []),
+      }));
+    },
+    [selectedAircraftId]
+  );
+
+  const spawnItem = useCallback(
+    (sub: ItemSubType, category: CatalogCategory, x: number, y: number) => {
+      const activeId = spawnerKeys[sub.id] ?? makeSpawnId(sub.id);
+
+      updateCurrentSquares((prev) => {
+        if (prev.some((sq) => sq.id === activeId)) return prev;
+        return [
+          ...prev,
+          {
+            id: activeId,
+            isPlaced: false,
+            parentRectId: null,
+            xPos: x,
+            yPos: y,
+            typeConfig: {
+              type: sub.id,
+              label: sub.label,
+              color: category.color,
+              width: sub.width,
+              height: sub.height,
+            },
+          },
+        ];
+      });
+
+      setSpawnerKeys((prev) => ({ ...prev, [sub.id]: makeSpawnId(sub.id) }));
+    },
+    [spawnerKeys, updateCurrentSquares]
+  );
+
+  const placeInZone = useCallback(
+    (squareId: string, rectId: string, finalX: number, finalY: number) => {
+      updateCurrentSquares((prev) =>
+        prev.map((sq) =>
+          sq.id === squareId
+            ? { ...sq, isPlaced: true, parentRectId: rectId, xPos: finalX, yPos: finalY }
+            : sq
+        )
+      );
+    },
+    [updateCurrentSquares]
+  );
+
+  const clearZone = useCallback(
+    (squareId: string) => {
+      updateCurrentSquares((prev) =>
+        prev.map((sq) =>
+          sq.id === squareId ? { ...sq, isPlaced: false, parentRectId: null } : sq
+        )
+      );
+    },
+    [updateCurrentSquares]
+  );
+
+  const destroyItem = useCallback(
+    (squareId: string) => {
+      updateCurrentSquares((prev) => prev.filter((sq) => sq.id !== squareId));
+    },
+    [updateCurrentSquares]
+  );
+
+  return {
+    activeAircraft,
+    activeCategory,
+    activeCategoryIdx,
+    setActiveCategoryIdx,
+    selectAircraft,
+    squares,
+    spawnerKeys,
+    spawnItem,
+    placeInZone,
+    clearZone,
+    destroyItem,
+  };
+}
