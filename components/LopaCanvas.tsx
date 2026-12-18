@@ -5,7 +5,7 @@ import {
   CatalogCategory,
   ItemSubType,
   PlacedItem,
-} from '../data/lopa';
+} from '../types/lopa';
 import {
   DOCK_Y,
   findOriginalDockX,
