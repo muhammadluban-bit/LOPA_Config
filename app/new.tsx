@@ -1,49 +1,75 @@
-import { Pressable, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions, ScrollView, Platform } from 'react-native'
-import React, { useEffect, useState, useMemo, useRef } from 'react'
-import {smia} from '../styles/styles.new';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
+  ScrollView,
+  Platform,
+} from 'react-native';
+import React, { useState, useMemo, useRef } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { smia } from '../styles/styles.new';
 import Grid from '../components/Grid';
+import AircraftSelector from '../components/AircraftSelector';
+import LopaCanvas from '../components/LopaCanvas';
+import { AIRCRAFT_LIST } from '../data/aircraftConfigs';
+import { useLopaCanvas } from '../hooks/useLopaCanvas';
 
 export default function New() {
-  const {width} = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const isMobile = width < 768;
-  const stilo = smia(isMobile); 
+  const stilo = smia(isMobile);
 
-  const BASE_GRID_UNIT = 1;
-  const DESKTOP_COLS = 3001; 
-  const DESKTOP_ROWS = 291;
-  const RULER_HEIGHT = 30; 
+  const RULER_HEIGHT = 30;
+  const DOCK_HEADROOM = 100;
+
+  const {
+    activeAircraft,
+    activeCategory,
+    activeCategoryIdx,
+    setActiveCategoryIdx,
+    selectAircraft,
+    squares,
+    spawnerKeys,
+    spawnItem,
+    placeInZone,
+    clearZone,
+    destroyItem,
+  } = useLopaCanvas('a320');
 
   const [zoom, setZoom] = useState<number>(1);
   const [isHandToolActive, setIsHandToolActive] = useState<boolean>(false);
 
-  // References to your exact original ScrollView targets
   const verticalScrollRef = useRef<ScrollView>(null);
   const horizontalScrollRef = useRef<ScrollView>(null);
 
-  // Remembers real-time track layout positions
   const scrollPosition = useRef({ x: 0, y: 0 });
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0, scrollX: 0, scrollY: 0 });
 
-  const zoomIn = () => setZoom(z => Math.min(z * 1.2, 5));
-  const zoomOut = () => setZoom(z => Math.max(z / 1.2, 0.2));
+  const zoomIn = () => setZoom((z) => Math.min(z * 1.2, 5));
+  const zoomOut = () => setZoom((z) => Math.max(z / 1.2, 0.2));
   const handleReset = () => setZoom(1);
 
-  const currentGridUnit = useMemo(() => BASE_GRID_UNIT * zoom, [zoom]);
-
+  // Grid dimensions now follow the selected aircraft's LOPA size
   const canvasWidth = useMemo(() => {
-    const baseCols = isMobile ? DESKTOP_ROWS : DESKTOP_COLS;
-    const gridPx = baseCols * currentGridUnit;
-    return isMobile ? gridPx + (RULER_HEIGHT * zoom) : gridPx;
-  }, [isMobile, currentGridUnit, zoom]);
+    const baseCols = isMobile
+      ? activeAircraft.canvasHeight
+      : activeAircraft.canvasWidth;
+    const gridPx = baseCols * zoom;
+    return isMobile ? gridPx + RULER_HEIGHT * zoom : gridPx;
+  }, [isMobile, activeAircraft.canvasWidth, activeAircraft.canvasHeight, zoom]);
 
   const canvasHeight = useMemo(() => {
-    const baseRows = isMobile ? DESKTOP_COLS : DESKTOP_ROWS;
-    const gridPx = baseRows * currentGridUnit;
-    return isMobile ? gridPx : gridPx + (RULER_HEIGHT * zoom);
-  }, [isMobile, currentGridUnit, zoom]);
+    const baseRows = isMobile
+      ? activeAircraft.canvasWidth
+      : activeAircraft.canvasHeight;
+    const gridPx = baseRows * zoom;
+    return isMobile ? gridPx : gridPx + RULER_HEIGHT * zoom;
+  }, [isMobile, activeAircraft.canvasWidth, activeAircraft.canvasHeight, zoom]);
 
-  // UNIFIED POINTER DRAGS (Bypasses PanResponder to defeat ScrollView event stealing)
   const handleMouseDown = (e: any) => {
     if (!isHandToolActive) return;
     isDragging.current = true;
@@ -57,15 +83,13 @@ export default function New() {
 
   const handleMouseMove = (e: any) => {
     if (!isDragging.current || !isHandToolActive) return;
-    
-    // Calculate difference vector from anchor down click
+
     const deltaX = e.clientX - dragStart.current.x;
     const deltaY = e.clientY - dragStart.current.y;
 
     const targetX = dragStart.current.scrollX - deltaX;
     const targetY = dragStart.current.scrollY - deltaY;
 
-    // Directly move your scroll blocks manually
     horizontalScrollRef.current?.scrollTo({ x: targetX, animated: false });
     verticalScrollRef.current?.scrollTo({ y: targetY, animated: false });
   };
@@ -84,53 +108,74 @@ export default function New() {
   };
 
   return (
-    <View style={stilo.container}>
+    <GestureHandlerRootView style={stilo.container}>
+      <View style={stilo.container}>
         <View style={stilo.header}>
           <View style={stilo.navLinksContainer}>
-            <View style={stilo.logoPlaceholder}></View>
-            <TouchableOpacity style={stilo.navLink}><Text style={stilo.navLinkText}>Home</Text></TouchableOpacity>
-            <TouchableOpacity style={stilo.navLink}><Text style={stilo.navLinkText}>About</Text></TouchableOpacity>
-            <TouchableOpacity style={stilo.navLink}><Text style={stilo.navLinkText}>Explore</Text></TouchableOpacity>
-            <TouchableOpacity style={stilo.navLink}><Text style={stilo.navLinkText}>Configure</Text></TouchableOpacity>       
+            <View style={stilo.logoPlaceholder} />
+            <TouchableOpacity style={stilo.navLink}>
+              <Text style={stilo.navLinkText}>Home</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={stilo.navLink}>
+              <Text style={stilo.navLinkText}>About</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={stilo.navLink}>
+              <Text style={stilo.navLinkText}>Explore</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={stilo.navLink}>
+              <Text style={stilo.navLinkText}>Configure</Text>
+            </TouchableOpacity>
           </View>
-        </View> 
+        </View>
 
         <View style={[stilo.box, stilo.box1, { overflow: 'hidden' }]}>
-          <Text>smia.box1</Text>
-          <View style={stilo.controls}> 
-            <Pressable 
-              style={[stilo.button, isHandToolActive && { backgroundColor: '#083972' }]} 
-              onPress={() => setIsHandToolActive(!isHandToolActive)}
-            >
-              <Text style={[stilo.buttonText, isHandToolActive && { color: '#fff' }]}>
+          <View style={stilo.controls}>
+            <Pressable
+              style={[
+                stilo.button,
+                isHandToolActive && { backgroundColor: '#083972' },
+              ]}
+              onPress={() => setIsHandToolActive(!isHandToolActive)}>
+              <Text
+                style={[
+                  stilo.buttonText,
+                  isHandToolActive && { color: '#fff' },
+                ]}>
                 {isHandToolActive ? '✋ Panning' : '✋'}
               </Text>
             </Pressable>
 
-            <Pressable style={stilo.button} onPress={zoomIn}><Text style={stilo.buttonText}>+</Text></Pressable>
-            <Pressable style={stilo.button} onPress={zoomOut}><Text style={stilo.buttonText}>-</Text></Pressable>
-            <Pressable style={stilo.button} onPress={handleReset}><Text style={stilo.buttonText}>Reset</Text></Pressable>
+            <Pressable style={stilo.button} onPress={zoomIn}>
+              <Text style={stilo.buttonText}>+</Text>
+            </Pressable>
+            <Pressable style={stilo.button} onPress={zoomOut}>
+              <Text style={stilo.buttonText}>-</Text>
+            </Pressable>
+            <Pressable style={stilo.button} onPress={handleReset}>
+              <Text style={stilo.buttonText}>Reset</Text>
+            </Pressable>
           </View>
-          
-          <ScrollView 
+
+          <ScrollView
             ref={verticalScrollRef}
-            style={stilo.verticalScroll} 
+            style={stilo.verticalScroll}
             contentContainerStyle={stilo.scrollContent}
-            scrollEnabled={!isHandToolActive} 
-            onScroll={(e) => { scrollPosition.current.y = e.nativeEvent.contentOffset.y; }}
-            scrollEventThrottle={16}
-          >
-            <ScrollView 
+            scrollEnabled={!isHandToolActive}
+            onScroll={(e) => {
+              scrollPosition.current.y = e.nativeEvent.contentOffset.y;
+            }}
+            scrollEventThrottle={16}>
+            <ScrollView
               ref={horizontalScrollRef}
-              horizontal={true} 
+              horizontal
               style={stilo.horizontalScroll}
               contentContainerStyle={stilo.scrollContent}
-              scrollEnabled={!isHandToolActive} 
-              onScroll={(e) => { scrollPosition.current.x = e.nativeEvent.contentOffset.x; }}
-              scrollEventThrottle={16}
-            >
-              {/* Direct Native Event listeners injected onto web wrapper surface */}
-              <View 
+              scrollEnabled={!isHandToolActive}
+              onScroll={(e) => {
+                scrollPosition.current.x = e.nativeEvent.contentOffset.x;
+              }}
+              scrollEventThrottle={16}>
+              <View
                 {...Platform.select({
                   web: {
                     onMouseDown: handleMouseDown,
@@ -138,30 +183,104 @@ export default function New() {
                     onMouseUp: handleMouseUpOrLeave,
                     onMouseLeave: handleMouseUpOrLeave,
                     onWheel: handleWebWheel,
-                  }
+                  },
                 })}
-                style={{ 
-                  width: canvasWidth, 
-                  height: canvasHeight, 
-                  cursor: isHandToolActive ? (isDragging.current ? 'grabbing' : 'grab') : 'default',
-                  userSelect: isHandToolActive ? 'none' : 'auto' // Prevents highlighting grids while panning
-                }}
-              >
-                <Grid 
-                  isMobile={isMobile} 
-                  rulerHeight={RULER_HEIGHT} 
-                  width={canvasWidth} 
-                  height={canvasHeight} 
-                  zoom={zoom} 
-                />
+                style={{
+                  paddingTop: isMobile ? 0 : DOCK_HEADROOM * zoom,
+                  paddingLeft: isMobile ? DOCK_HEADROOM * zoom : 0,
+                  cursor: isHandToolActive
+                    ? isDragging.current
+                      ? 'grabbing'
+                      : 'grab'
+                    : 'default',
+                  userSelect: isHandToolActive ? 'none' : 'auto',
+                }}>
+                <View
+                  style={{
+                    width: canvasWidth,
+                    height: canvasHeight,
+                    position: 'relative',
+                    overflow: 'visible',
+                  }}>
+                  <Grid
+                    isMobile={isMobile}
+                    rulerHeight={RULER_HEIGHT}
+                    width={canvasWidth}
+                    height={canvasHeight}
+                    zoom={zoom}
+                  />
+                  <LopaCanvas
+                    aircraft={activeAircraft}
+                    activeCategory={activeCategory}
+                    squares={squares}
+                    spawnerKeys={spawnerKeys}
+                    rulerHeight={RULER_HEIGHT}
+                    zoom={zoom}
+                    isMobile={isMobile}
+                    isHandToolActive={isHandToolActive}
+                    onSpawnItem={spawnItem}
+                    onPlaceInZone={placeInZone}
+                    onClearZone={clearZone}
+                    onDestroyItem={destroyItem}
+                  />
+                </View>
               </View>
             </ScrollView>
           </ScrollView>
         </View>
-        
-        <View style={[stilo.box, stilo.box2]}>
-          <Text>smia/stilo.box2</Text>
+
+        <View style={[stilo.box, stilo.box2, localStyles.controlTray]}>
+          <AircraftSelector
+            options={AIRCRAFT_LIST}
+            selectedId={activeAircraft.id}
+            onSelect={selectAircraft}
+          />
+
+          <View style={localStyles.selectorContainer}>
+            {activeAircraft.catalog.map((cat, idx) => (
+              <TouchableOpacity
+                key={cat.category}
+                style={[
+                  localStyles.selectorButton,
+                  { backgroundColor: cat.color },
+                  activeCategoryIdx === idx && localStyles.activeButton,
+                ]}
+                onPress={() => setActiveCategoryIdx(idx)}>
+                <Text style={localStyles.buttonText}>{cat.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
-    </View>
-  )
+      </View>
+    </GestureHandlerRootView>
+  );
 }
+
+const localStyles = StyleSheet.create({
+  controlTray: {
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    zIndex: 50,
+  },
+  selectorContainer: {
+    flexDirection: 'row',
+    marginTop: 4,
+    gap: 10,
+  },
+  selectorButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    opacity: 0.5,
+  },
+  activeButton: {
+    opacity: 1,
+    borderWidth: 2,
+    borderColor: '#1A1D20',
+  },
+  buttonText: {
+    color: '#FFF',
+    fontWeight: 'bold',
+    fontSize: 12,
+  },
+});
