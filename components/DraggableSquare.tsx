@@ -98,7 +98,6 @@ export default function DraggableSquare({
       translateY.value = withSpring(defaultSpawnY);
     }
   };
-
   const panGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
     .onStart(() => {
@@ -198,7 +197,6 @@ export default function DraggableSquare({
       ...(isMobile ? [{ rotate: '-90deg' }] : []),
     ],
   }));
-
   const isCrossVisible =
     !isDockMenuMode &&
     !isDestroying &&

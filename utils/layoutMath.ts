@@ -129,3 +129,12 @@ export function resolveZoneDrop(
   if (finalY === null) return null;
   return { x: zone.left + (zone.width - itemWidth) / 2, y: finalY };
 }
+
+export const PX_PER_STA = 2; // Matches Grid.tsx (200px = STA 100)
+
+export function formatTopLeftReadout(x: number, y: number): string {
+  'worklet';
+  const sta = Math.round(x / PX_PER_STA);
+  const yCoord = Math.round(y);
+  return `STA ${sta}, Y ${yCoord}`;
+}

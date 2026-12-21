@@ -19,6 +19,8 @@ import DockSpawnerItem, {
 } from '../components/DockSpawnerItem';
 import { AIRCRAFT_LIST } from '../data/aircraftConfigs';
 import { useLopaCanvas } from '../hooks/useLopaCanvas';
+import PlacedItemsTable from '../components/PlacedItemsTable';
+
 
 export default function New() {
   const { width } = useWindowDimensions();
@@ -292,6 +294,10 @@ export default function New() {
               />
             ))}
           </View>
+            <PlacedItemsTable
+            items={squares}
+            zones={activeAircraft.zones}
+          />
         </View>
       </View>
     </GestureHandlerRootView>
