@@ -4,8 +4,8 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
   a320: {
     id: 'a320',
     name: 'Airbus A320',
-    canvasWidth: 760,
-    canvasHeight: 300,
+    canvasWidth: 3002,
+    canvasHeight: 291,
     zones: [
       { id: 'left-vert', label: 'FWD', top: 35, left: 20, width: 85, height: 230 },
       { id: 'top-row', label: 'UPPER', top: 35, left: 125, width: 410, height: 100 },

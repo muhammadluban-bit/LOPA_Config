@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { PlacedItem, ZoneRect } from '../types/lopa';
+import { resolveZoneDrop } from '../utils/layoutMath';
 
 interface DraggableSquareProps {
   item: PlacedItem;
@@ -124,16 +125,15 @@ export default function DraggableSquare({
     .onEnd(() => {
       scheduleOnRN(() => setIsDragging(false));
 
-      let matchedRect: ZoneRect | null = null;
+      const centerX = translateX.value + sqWidth / 2;
+      const centerY = translateY.value + sqHeight / 2;
 
+      let matchedRect: ZoneRect | null = null;
       for (const rect of zones) {
         const isInsideY =
-          translateY.value >= rect.top &&
-          translateY.value <= rect.top + rect.height;
-
+          centerY >= rect.top && centerY <= rect.top + rect.height;
         const isInsideX =
-          translateX.value >= rect.left &&
-          translateX.value <= rect.left + rect.width;
+          centerX >= rect.left && centerX <= rect.left + rect.width;
 
         if (isInsideY && isInsideX) {
           matchedRect = rect;
@@ -142,115 +142,19 @@ export default function DraggableSquare({
       }
 
       if (matchedRect) {
-        const isVertical = matchedRect.height > matchedRect.width;
-
-        if (sqWidth > matchedRect.width || sqHeight > matchedRect.height) {
-          resetPosition();
-          return;
-        }
-
-        let finalX = matchedRect.left + matchedRect.width / 2;
-        let finalY = matchedRect.top + matchedRect.height / 2;
-
-        const zoneNeighbors = allItems.filter(
-          (other) => other.id !== item.id && other.parentRectId === matchedRect!.id
+        const resolved = resolveZoneDrop(
+          translateX.value,
+          translateY.value,
+          sqWidth,
+          sqHeight,
+          matchedRect,
+          allItems,
+          item.id
         );
 
-        const DIRECT_STACK_THRESHOLD = 5;
-
-        if (!isVertical) {
-          const ENCLOSED_LEFT = matchedRect.left + sqWidth / 2;
-          const ENCLOSED_RIGHT =
-            matchedRect.left + matchedRect.width - sqWidth / 2;
-          finalX = Math.max(
-            ENCLOSED_LEFT,
-            Math.min(translateX.value, ENCLOSED_RIGHT)
-          );
-
-          const sorted = [...zoneNeighbors].sort((a, b) => a.xPos - b.xPos);
-          if (
-            sorted.some((n) => Math.abs(finalX - n.xPos) <= DIRECT_STACK_THRESHOLD)
-          ) {
-            resetPosition();
-            return;
-          }
-
-          let hasCollision = true;
-          let safetyCounter = 0;
-          while (hasCollision && safetyCounter < 10) {
-            hasCollision = false;
-            for (const neighbor of sorted) {
-              const minClearDistance = (sqWidth + neighbor.typeConfig.width) / 2;
-              if (Math.abs(finalX - neighbor.xPos) < minClearDistance) {
-                hasCollision = true;
-                if (finalX >= neighbor.xPos) {
-                  finalX =
-                    neighbor.xPos + minClearDistance <= ENCLOSED_RIGHT
-                      ? neighbor.xPos + minClearDistance
-                      : neighbor.xPos - minClearDistance;
-                } else {
-                  finalX =
-                    neighbor.xPos - minClearDistance >= ENCLOSED_LEFT
-                      ? neighbor.xPos - minClearDistance
-                      : neighbor.xPos + minClearDistance;
-                }
-                break;
-              }
-            }
-            safetyCounter++;
-          }
-
-          if (finalX < ENCLOSED_LEFT || finalX > ENCLOSED_RIGHT) {
-            resetPosition();
-            return;
-          }
-        } else {
-          const ENCLOSED_TOP = matchedRect.top + sqHeight / 2;
-          const ENCLOSED_BOTTOM =
-            matchedRect.top + matchedRect.height - sqHeight / 2;
-          finalY = Math.max(
-            ENCLOSED_TOP,
-            Math.min(translateY.value, ENCLOSED_BOTTOM)
-          );
-
-          const sorted = [...zoneNeighbors].sort((a, b) => a.yPos - b.yPos);
-          if (
-            sorted.some((n) => Math.abs(finalY - n.yPos) <= DIRECT_STACK_THRESHOLD)
-          ) {
-            resetPosition();
-            return;
-          }
-
-          let hasCollision = true;
-          let safetyCounter = 0;
-          while (hasCollision && safetyCounter < 10) {
-            hasCollision = false;
-            for (const neighbor of sorted) {
-              const minClearDistance =
-                (sqHeight + neighbor.typeConfig.height) / 2;
-              if (Math.abs(finalY - neighbor.yPos) < minClearDistance) {
-                hasCollision = true;
-                if (finalY >= neighbor.yPos) {
-                  finalY =
-                    neighbor.yPos + minClearDistance <= ENCLOSED_BOTTOM
-                      ? neighbor.yPos + minClearDistance
-                      : neighbor.yPos - minClearDistance;
-                } else {
-                  finalY =
-                    neighbor.yPos - minClearDistance >= ENCLOSED_TOP
-                      ? neighbor.yPos - minClearDistance
-                      : neighbor.yPos + minClearDistance;
-                }
-                break;
-              }
-            }
-            safetyCounter++;
-          }
-
-          if (finalY < ENCLOSED_TOP || finalY > ENCLOSED_BOTTOM) {
-            resetPosition();
-            return;
-          }
+        if (!resolved) {
+          resetPosition();
+          return;
         }
 
         if (!item.isPlaced) {
@@ -258,14 +162,18 @@ export default function DraggableSquare({
         }
 
         scheduleOnRN(() => setWasPlaced(true));
-        scheduleOnRN(onPlacedInZone, item.id, matchedRect.id, finalX, finalY);
-        translateX.value = withSpring(finalX);
-        translateY.value = withSpring(finalY);
+        scheduleOnRN(
+          onPlacedInZone,
+          item.id,
+          matchedRect.id,
+          resolved.x,
+          resolved.y
+        );
+        translateX.value = withSpring(resolved.x);
+        translateY.value = withSpring(resolved.y);
       } else {
-        const isInsideRedCanvasX =
-          translateX.value >= 0 && translateX.value <= canvasWidth;
-        const isInsideRedCanvasY =
-          translateY.value >= 0 && translateY.value <= canvasHeight;
+        const isInsideRedCanvasX = centerX >= 0 && centerX <= canvasWidth;
+        const isInsideRedCanvasY = centerY >= 0 && centerY <= canvasHeight;
 
         if (wasPlaced && isInsideRedCanvasX && isInsideRedCanvasY) {
           scheduleOnRN(
@@ -287,7 +195,6 @@ export default function DraggableSquare({
     transform: [
       { translateX: translateX.value },
       { translateY: translateY.value },
-      // Keep text upright when the parent overlay rotates 90° on mobile
       ...(isMobile ? [{ rotate: '-90deg' }] : []),
     ],
   }));
@@ -306,8 +213,8 @@ export default function DraggableSquare({
             width: sqWidth,
             height: sqHeight,
             backgroundColor: sqColor,
-            marginTop: -sqHeight / 2,
-            marginLeft: -sqWidth / 2,
+            marginTop: 0,
+            marginLeft: 0,
             overflow: 'visible',
             zIndex: isDragging || isDestroying ? 999 : 1,
           },
@@ -341,13 +248,13 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 4,
     elevation: 4,
-    },
-    squareLabel: {
+  },
+  squareLabel: {
     color: '#FFF',
     fontSize: 10,
     fontWeight: 'bold',
-    },
-    crossContainer: {
+  },
+  crossContainer: {
     position: 'absolute',
     top: -6,
     right: -6,
@@ -356,8 +263,8 @@ const styles = StyleSheet.create({
     zIndex: 999,
     justifyContent: 'center',
     alignItems: 'center',
-    },
-    crossGraphicWrapper: {
+  },
+  crossGraphicWrapper: {
     width: 18,
     height: 18,
     borderRadius: 9,
@@ -372,13 +279,13 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 1,
     elevation: 2,
-    },
-    crossText: {
+  },
+  crossText: {
     color: '#FFF',
     fontSize: 12,
     fontWeight: '900',
     lineHeight: 13,
     textAlign: 'center',
     marginTop: -2,
-    },
+  },
 });

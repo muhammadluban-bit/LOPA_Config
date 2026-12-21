@@ -1,9 +1,9 @@
-import { CatalogCategory } from '../types/lopa';
+import { CatalogCategory, PlacedItem, ZoneRect } from '../types/lopa';
 
 export const DOCK_Y = -60;
 export const DOCK_ITEM_SPACING = 110;
 
-export function getDockXPosition(//render the sub-categories
+export function getDockXPosition(
   index: number,
   totalCount: number,
   canvasWidth: number
@@ -13,17 +13,119 @@ export function getDockXPosition(//render the sub-categories
   return startX + index * DOCK_ITEM_SPACING;
 }
 
-export function findOriginalDockX(//find original dock X position of sub type (e.g. Lav A)
-  typeId: string,   //subType ID e.g. lav D
-  catalog: CatalogCategory[], //e.g. LAV, SEA, GAL
+export function findOriginalDockX(
+  typeId: string,
+  catalog: CatalogCategory[],
   canvasWidth: number,
   fallbackX: number
 ): number {
   for (const group of catalog) {
     const subIdx = group.subTypes.findIndex((sub) => sub.id === typeId);
-    if (subIdx !== -1) {//(double negative) i.e. for all subtypes found in dock, return it's position:
+    if (subIdx !== -1) {
       return getDockXPosition(subIdx, group.subTypes.length, canvasWidth);
     }
   }
   return fallbackX;
+}
+
+interface AxisNeighbor {
+  start: number;
+  size: number;
+}
+
+function resolveAxisTopLeft(
+  rawStart: number,
+  itemSize: number,
+  zoneStart: number,
+  zoneSize: number,
+  neighbors: AxisNeighbor[]
+): number | null {
+  'worklet';
+
+  const DIRECT_STACK_THRESHOLD = 5;
+  const minStart = zoneStart;
+  const maxStart = zoneStart + zoneSize - itemSize;
+  let pos = Math.max(minStart, Math.min(rawStart, maxStart));
+
+  const sorted = [...neighbors].sort((a, b) => a.start - b.start);
+  if (
+    sorted.some((n) => Math.abs(pos - n.start) <= DIRECT_STACK_THRESHOLD)
+  ) {
+    return null;
+  }
+
+  let hasCollision = true;
+  let safetyCounter = 0;
+
+  while (hasCollision && safetyCounter < 10) {
+    hasCollision = false;
+    for (const neighbor of sorted) {
+      const overlaps =
+        pos < neighbor.start + neighbor.size && pos + itemSize > neighbor.start;
+      if (overlaps) {
+        hasCollision = true;
+        const pushAfter = neighbor.start + neighbor.size;
+        const pushBefore = neighbor.start - itemSize;
+        pos =
+          pos >= neighbor.start
+            ? pushAfter <= maxStart
+              ? pushAfter
+              : pushBefore
+            : pushBefore >= minStart
+              ? pushBefore
+              : pushAfter;
+        break;
+      }
+    }
+    safetyCounter++;
+  }
+
+  if (pos < minStart || pos > maxStart) {
+    return null;
+  }
+
+  return pos;
+}
+
+export function resolveZoneDrop(
+  dropLeft: number,
+  dropTop: number,
+  itemWidth: number,
+  itemHeight: number,
+  zone: ZoneRect,
+  allItems: PlacedItem[],
+  excludeItemId?: string
+): { x: number; y: number } | null {
+  'worklet';
+
+  if (itemWidth > zone.width || itemHeight > zone.height) {
+    return null;
+  }
+
+  const isVertical = zone.height > zone.width;
+  const neighbors = allItems.filter(
+    (other) => other.id !== excludeItemId && other.parentRectId === zone.id
+  );
+
+  if (!isVertical) {
+    const finalX = resolveAxisTopLeft(
+      dropLeft,
+      itemWidth,
+      zone.left,
+      zone.width,
+      neighbors.map((n) => ({ start: n.xPos, size: n.typeConfig.width }))
+    );
+    if (finalX === null) return null;
+    return { x: finalX, y: zone.top + (zone.height - itemHeight) / 2 };
+  }
+
+  const finalY = resolveAxisTopLeft(
+    dropTop,
+    itemHeight,
+    zone.top,
+    zone.height,
+    neighbors.map((n) => ({ start: n.yPos, size: n.typeConfig.height }))
+  );
+  if (finalY === null) return null;
+  return { x: zone.left + (zone.width - itemWidth) / 2, y: finalY };
 }

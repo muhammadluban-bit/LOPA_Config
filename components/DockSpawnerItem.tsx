@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -7,7 +7,13 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { CatalogCategory, ItemSubType, PlacedItem, ZoneRect } from '../types/lopa';
+import {
+  CatalogCategory,
+  ItemSubType,
+  PlacedItem,
+  ZoneRect,
+} from '../types/lopa';
+import { resolveZoneDrop } from '../utils/layoutMath';
 
 export interface GridViewportInfo {
   originX: number;
@@ -49,13 +55,15 @@ export default function DockSpawnerItem({
     const { originX, originY, rulerHeight, zoom, isMobile, canvasHeight } =
       getViewportInfo();
 
-    // Map screen coordinates into unscaled horizontal aircraft space
     const localX = isMobile
       ? (absY - originY) / zoom
       : (absX - originX) / zoom;
     const localY = isMobile
       ? (originX + rulerHeight * zoom + canvasHeight * zoom - absX) / zoom
       : (absY - originY - rulerHeight * zoom) / zoom;
+
+    const dropLeft = localX - subType.width / 2;
+    const dropTop = localY - subType.height / 2;
 
     const matchedRect = zones.find(
       (rect) =>
@@ -65,99 +73,27 @@ export default function DockSpawnerItem({
         localY <= rect.top + rect.height
     );
 
-    if (
-      matchedRect &&
-      subType.width <= matchedRect.width &&
-      subType.height <= matchedRect.height
-    ) {
-      const isVertical = matchedRect.height > matchedRect.width;
-      const neighbors = allItems.filter(
-        (other) => other.parentRectId === matchedRect.id
+    if (matchedRect) {
+      const resolved = resolveZoneDrop(
+        dropLeft,
+        dropTop,
+        subType.width,
+        subType.height,
+        matchedRect,
+        allItems
       );
-      const DIRECT_STACK_THRESHOLD = 5;
 
-      if (!isVertical) {
-        const minX = matchedRect.left + subType.width / 2;
-        const maxX = matchedRect.left + matchedRect.width - subType.width / 2;
-        let finalX = Math.max(minX, Math.min(localX, maxX));
-        const finalY = matchedRect.top + matchedRect.height / 2;
-
-        const sorted = [...neighbors].sort((a, b) => a.xPos - b.xPos);
-        if (
-          !sorted.some(
-            (n) => Math.abs(finalX - n.xPos) <= DIRECT_STACK_THRESHOLD
-          )
-        ) {
-          let hasCollision = true;
-          let count = 0;
-          while (hasCollision && count < 10) {
-            hasCollision = false;
-            for (const neighbor of sorted) {
-              const minDist =
-                (subType.width + neighbor.typeConfig.width) / 2;
-              if (Math.abs(finalX - neighbor.xPos) < minDist) {
-                hasCollision = true;
-                finalX =
-                  finalX >= neighbor.xPos
-                    ? neighbor.xPos + minDist <= maxX
-                      ? neighbor.xPos + minDist
-                      : neighbor.xPos - minDist
-                    : neighbor.xPos - minDist >= minX
-                      ? neighbor.xPos - minDist
-                      : neighbor.xPos + minDist;
-                break;
-              }
-            }
-            count++;
-          }
-
-          if (finalX >= minX && finalX <= maxX) {
-            onDropInZone(subType, category, matchedRect.id, finalX, finalY);
-          }
-        }
-      } else {
-        const minY = matchedRect.top + subType.height / 2;
-        const maxY = matchedRect.top + matchedRect.height - subType.height / 2;
-        const finalX = matchedRect.left + matchedRect.width / 2;
-        let finalY = Math.max(minY, Math.min(localY, maxY));
-
-        const sorted = [...neighbors].sort((a, b) => a.yPos - b.yPos);
-        if (
-          !sorted.some(
-            (n) => Math.abs(finalY - n.yPos) <= DIRECT_STACK_THRESHOLD
-          )
-        ) {
-          let hasCollision = true;
-          let count = 0;
-          while (hasCollision && count < 10) {
-            hasCollision = false;
-            for (const neighbor of sorted) {
-              const minDist =
-                (subType.height + neighbor.typeConfig.height) / 2;
-              if (Math.abs(finalY - neighbor.yPos) < minDist) {
-                hasCollision = true;
-                finalY =
-                  finalY >= neighbor.yPos
-                    ? neighbor.yPos + minDist <= maxY
-                      ? neighbor.yPos + minDist
-                      : neighbor.yPos - minDist
-                    : neighbor.yPos - minDist >= minY
-                      ? neighbor.yPos - minDist
-                      : neighbor.yPos + minDist;
-                break;
-              }
-            }
-            count++;
-          }
-
-          if (finalY >= minY && finalY <= maxY) {
-            onDropInZone(subType, category, matchedRect.id, finalX, finalY);
-          }
-        }
+      if (resolved) {
+        onDropInZone(
+          subType,
+          category,
+          matchedRect.id,
+          resolved.x,
+          resolved.y
+        );
       }
     }
 
-    // Reset dock tile instantly back into its slot in box2
     translateX.value = 0;
     translateY.value = 0;
   };
