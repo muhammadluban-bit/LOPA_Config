@@ -8,7 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { PlacedItem, ZoneRect } from '../types/lopa';
-import { resolveZoneDrop } from '../utils/layoutMath';
+import { resolveZoneDrop, Y_SCALE_FACTOR } from '../utils/layoutMath';
 
 interface DraggableSquareProps {
   item: PlacedItem;
@@ -19,6 +19,7 @@ interface DraggableSquareProps {
   defaultSpawnX: number;
   defaultSpawnY: number;
   zoom?: number;
+  yScale?: number;
   isMobile?: boolean;
   disabled?: boolean;
   onPlacedInZone: (
@@ -43,6 +44,7 @@ export default function DraggableSquare({
   defaultSpawnX,
   defaultSpawnY,
   zoom = 1,
+  yScale = Y_SCALE_FACTOR,
   isMobile = false,
   disabled = false,
   onPlacedInZone,
@@ -96,7 +98,6 @@ export default function DraggableSquare({
       translateY.value = withSpring(defaultSpawnY);
     }
   };
-
   const panGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
     .onStart(() => {
@@ -116,8 +117,8 @@ export default function DraggableSquare({
         ? event.translationY / zoom
         : event.translationX / zoom;
       const dy = isMobile
-        ? -event.translationX / zoom
-        : event.translationY / zoom;
+        ? -event.translationX / (zoom * yScale)
+        : event.translationY / (zoom * yScale);
 
       const nextX = contextX.value + dx;
       const nextY = contextY.value + dy;
@@ -201,10 +202,11 @@ export default function DraggableSquare({
   const rStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: translateX.value },
-      { translateY: translateY.value },
+      { translateY: translateY.value * yScale },
       ...(isMobile ? [{ rotate: '-90deg' }] : []),
     ],
   }));
+
   const isCrossVisible =
     !isDockMenuMode &&
     !isDestroying &&
@@ -217,7 +219,7 @@ export default function DraggableSquare({
           styles.square,
           {
             width: sqWidth,
-            height: sqHeight,
+            height: sqHeight * yScale,
             backgroundColor: sqColor,
             marginTop: 0,
             marginLeft: 0,

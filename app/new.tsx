@@ -20,6 +20,7 @@ import DockSpawnerItem, {
 import { AIRCRAFT_LIST } from '../data/aircraftConfigs';
 import { useLopaCanvas } from '../hooks/useLopaCanvas';
 import PlacedItemsTable from '../components/PlacedItemsTable';
+import { Y_SCALE_FACTOR } from '../utils/layoutMath';
 
 
 export default function New() {
@@ -69,9 +70,11 @@ export default function New() {
       rulerHeight: RULER_HEIGHT,
       zoom,
       isMobile,
-      canvasHeight: activeAircraft.canvasHeight,
+      canvasHeight: activeAircraft.canvasHeight * Y_SCALE_FACTOR,
+      yScale: Y_SCALE_FACTOR,
     };
   }, [measureGridOrigin, zoom, isMobile, activeAircraft.canvasHeight]);
+
 
   const zoomIn = () => setZoom((z) => Math.min(z * 1.2, 5));
   const zoomOut = () => setZoom((z) => Math.max(z / 1.2, 0.2));
@@ -79,7 +82,7 @@ export default function New() {
 
   const canvasWidth = useMemo(() => {
     const baseCols = isMobile
-      ? activeAircraft.canvasHeight
+      ? activeAircraft.canvasHeight * Y_SCALE_FACTOR
       : activeAircraft.canvasWidth;
     const gridPx = baseCols * zoom;
     return isMobile ? gridPx + RULER_HEIGHT * zoom : gridPx;
@@ -88,10 +91,11 @@ export default function New() {
   const canvasHeight = useMemo(() => {
     const baseRows = isMobile
       ? activeAircraft.canvasWidth
-      : activeAircraft.canvasHeight;
+      : activeAircraft.canvasHeight * Y_SCALE_FACTOR;
     const gridPx = baseRows * zoom;
     return isMobile ? gridPx : gridPx + RULER_HEIGHT * zoom;
   }, [isMobile, activeAircraft.canvasWidth, activeAircraft.canvasHeight, zoom]);
+
 
   const handleMouseDown = (e: any) => {
     if (!isHandToolActive) return;

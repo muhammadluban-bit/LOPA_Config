@@ -142,3 +142,11 @@ export function formatTopLeftReadout(x: number, y: number): string {
   const yCoord = Math.round(y);
   return `STA ${sta}, Y ${yCoord}`;
 }
+
+export const Y_SCALE_FACTOR = 1; //this is where you visually change width
+
+export function toVisualY(logicalY: number, yScale = Y_SCALE_FACTOR): number {
+  'worklet';
+  return logicalY * yScale;
+}
+

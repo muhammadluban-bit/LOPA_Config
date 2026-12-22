@@ -13,7 +13,7 @@ import {
   PlacedItem,
   ZoneRect,
 } from '../types/lopa';
-import { resolveZoneDrop } from '../utils/layoutMath';
+import { resolveZoneDrop, Y_SCALE_FACTOR } from '../utils/layoutMath';
 
 export interface GridViewportInfo {
   originX: number;
@@ -22,6 +22,7 @@ export interface GridViewportInfo {
   zoom: number;
   isMobile: boolean;
   canvasHeight: number;
+  yScale?: number;
 }
 
 interface DockSpawnerItemProps {
@@ -52,15 +53,23 @@ export default function DockSpawnerItem({
   const isDragging = useSharedValue(false);
 
   const resolveDropOnJS = (absX: number, absY: number) => {
-    const { originX, originY, rulerHeight, zoom, isMobile, canvasHeight } =
-      getViewportInfo();
+    const {
+      originX,
+      originY,
+      rulerHeight,
+      zoom,
+      isMobile,
+      canvasHeight,
+      yScale = Y_SCALE_FACTOR,
+    } = getViewportInfo();
 
     const localX = isMobile
       ? (absY - originY) / zoom
       : (absX - originX) / zoom;
     const localY = isMobile
-      ? (originX + rulerHeight * zoom + canvasHeight * zoom - absX) / zoom
-      : (absY - originY - rulerHeight * zoom) / zoom;
+      ? (originX + rulerHeight * zoom + canvasHeight * zoom - absX) /
+        (zoom * yScale)
+      : (absY - originY - rulerHeight * zoom) / (zoom * yScale);
 
     const dropLeft = localX - subType.width / 2;
     const dropTop = localY - subType.height / 2;

@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AircraftConfig, PlacedItem } from '../types/lopa';
-import { DOCK_Y, findOriginalDockX } from '../utils/layoutMath';
+import { Y_SCALE_FACTOR } from '../utils/layoutMath';
 import DashedRectangle from './DashedRectangle';
 import DraggableSquare from './DraggableSquare';
 
@@ -12,6 +12,7 @@ interface LopaCanvasProps {
   zoom: number;
   isMobile: boolean;
   isHandToolActive: boolean;
+  yScale?: number;
   onPlaceInZone: (
     squareId: string,
     rectId: string,
@@ -30,12 +31,14 @@ export default function LopaCanvas({
   zoom,
   isMobile,
   isHandToolActive,
+  yScale = Y_SCALE_FACTOR,
   onPlaceInZone,
   onDragMove,
   onClearZone,
   onDestroyItem,
 }: LopaCanvasProps) {
-  const { canvasWidth, canvasHeight, zones, catalog } = aircraft;
+  const { canvasWidth, canvasHeight, zones } = aircraft;
+  const visualCanvasHeight = canvasHeight * yScale;
 
   return (
     <View
@@ -46,68 +49,65 @@ export default function LopaCanvas({
           top: isMobile ? 0 : rulerHeight * zoom,
           left: isMobile ? rulerHeight * zoom : 0,
           width: canvasWidth,
-          height: canvasHeight,
+          height: visualCanvasHeight,
           // @ts-ignore - supported on React Native Web & modern RN
           transformOrigin: 'top left',
           transform: isMobile
             ? [
-                { translateX: canvasHeight * zoom },
+                { translateX: visualCanvasHeight * zoom },
                 { rotate: '90deg' },
                 { scale: zoom },
               ]
             : [{ scale: zoom }],
         },
       ]}>
-      {/* Dashed Drop Zones */}
-      {zones.map((rect) => (
-        <View
-          key={rect.id}
-          pointerEvents="none"
-          style={[
-            styles.rectWrapper,
-            {
-              top: rect.top,
-              left: rect.left,
-              width: rect.width,
-              height: rect.height,
-            },
-          ]}>
-          <Text style={styles.rectLabel}>{rect.label}</Text>
-          <DashedRectangle width={rect.width} height={rect.height} />
-        </View>
-      ))}
-
-      {/* Placed Interactive Squares (succumb to zoom & mobile rotation) */}
-      {squares.map((square) => {
-        const originalDockX = findOriginalDockX(
-          square.typeConfig.type,
-          catalog,
-          canvasWidth,
-          square.xPos
-        );
+      {/* Dashed Drop Zones (stretched visually along Y) */}
+      {zones.map((rect) => {
+        const visualTop = rect.top * yScale;
+        const visualHeight = rect.height * yScale;
 
         return (
-          <DraggableSquare
-            key={square.id}
-            item={square}
-            allItems={squares}
-            zones={zones}
-            canvasWidth={canvasWidth}
-            canvasHeight={canvasHeight}
-            defaultSpawnX={originalDockX}
-            defaultSpawnY={DOCK_Y}
-            zoom={zoom}
-            isMobile={isMobile}
-            disabled={isHandToolActive}
-            onPlacedInZone={onPlaceInZone}
-            onDragMove={onDragMove}
-            onClearZone={() => onClearZone(square.id)}
-            onSpawnNext={() => {}}
-            onDestroy={() => onDestroyItem(square.id)}
-            isDockMenuMode={false}
-          />
+          <View
+            key={rect.id}
+            pointerEvents="none"
+            style={[
+              styles.rectWrapper,
+              {
+                top: visualTop,
+                left: rect.left,
+                width: rect.width,
+                height: visualHeight,
+              },
+            ]}>
+            <Text style={styles.rectLabel}>{rect.label}</Text>
+            <DashedRectangle width={rect.width} height={visualHeight} />
+          </View>
         );
       })}
+
+      {/* Placed Interactive Squares */}
+      {squares.map((square) => (
+        <DraggableSquare
+          key={square.id}
+          item={square}
+          allItems={squares}
+          zones={zones}
+          canvasWidth={canvasWidth}
+          canvasHeight={canvasHeight}
+          defaultSpawnX={square.xPos}
+          defaultSpawnY={square.yPos}
+          zoom={zoom}
+          yScale={yScale}
+          isMobile={isMobile}
+          disabled={isHandToolActive}
+          onPlacedInZone={onPlaceInZone}
+          onDragMove={onDragMove}
+          onClearZone={() => onClearZone(square.id)}
+          onSpawnNext={() => {}}
+          onDestroy={() => onDestroyItem(square.id)}
+          isDockMenuMode={false}
+        />
+      ))}
     </View>
   );
 }
