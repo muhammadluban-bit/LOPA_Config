@@ -27,6 +27,7 @@ interface DraggableSquareProps {
     finalX: number,
     finalY: number
   ) => void;
+  onDragMove?: (squareId: string, x: number, y: number) => void;
   onClearZone: (squareId: string) => void;
   onSpawnNext: () => void;
   onDestroy: (squareId: string) => void;
@@ -45,6 +46,7 @@ export default function DraggableSquare({
   isMobile = false,
   disabled = false,
   onPlacedInZone,
+  onDragMove,
   onClearZone,
   onSpawnNext,
   onDestroy,
@@ -61,6 +63,8 @@ export default function DraggableSquare({
   const translateY = useSharedValue(item.yPos);
   const contextX = useSharedValue(0);
   const contextY = useSharedValue(0);
+  const startPosX = useSharedValue(item.xPos);
+  const startPosY = useSharedValue(item.yPos);
 
   useEffect(() => {
     if (!isDragging && !isDestroying) {
@@ -103,6 +107,8 @@ export default function DraggableSquare({
     .onStart(() => {
       contextX.value = translateX.value;
       contextY.value = translateY.value;
+      startPosX.value = translateX.value;
+      startPosY.value = translateY.value;
 
       scheduleOnRN(() => setIsDragging(true));
 
@@ -118,8 +124,15 @@ export default function DraggableSquare({
         ? -event.translationX / zoom
         : event.translationY / zoom;
 
-      translateX.value = contextX.value + dx;
-      translateY.value = contextY.value + dy;
+      const nextX = contextX.value + dx;
+      const nextY = contextY.value + dy;
+
+      translateX.value = nextX;
+      translateY.value = nextY;
+
+      if (onDragMove && (item.isPlaced || wasPlaced)) {
+        scheduleOnRN(onDragMove, item.id, nextX, nextY);
+      }
     })
     .onEnd(() => {
       scheduleOnRN(() => setIsDragging(false));
@@ -179,11 +192,11 @@ export default function DraggableSquare({
             onPlacedInZone,
             item.id,
             item.parentRectId!,
-            item.xPos,
-            item.yPos
+            startPosX.value,
+            startPosY.value
           );
-          translateX.value = withSpring(item.xPos);
-          translateY.value = withSpring(item.yPos);
+          translateX.value = withSpring(startPosX.value);
+          translateY.value = withSpring(startPosY.value);
         } else {
           resetPosition();
         }

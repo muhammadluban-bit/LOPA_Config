@@ -104,8 +104,12 @@ export function resolveZoneDrop(
 
   const isVertical = zone.height > zone.width;
   const neighbors = allItems.filter(
-    (other) => other.id !== excludeItemId && other.parentRectId === zone.id
+    (other) =>
+      other.id !== excludeItemId &&
+      !other.isDragging &&
+      other.parentRectId === zone.id
   );
+
 
   if (!isVertical) {
     const finalX = resolveAxisTopLeft(

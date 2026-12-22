@@ -38,6 +38,7 @@ export default function New() {
     squares,
     spawnPlacedItem,
     placeInZone,
+    updateItemPosition,
     clearZone,
     destroyItem,
   } = useLopaCanvas('a320');
@@ -215,14 +216,16 @@ export default function New() {
                     onWheel: handleWebWheel,
                   },
                 })}
-                style={{
-                  cursor: isHandToolActive
-                    ? isDragging.current
-                      ? 'grabbing'
-                      : 'grab'
-                    : 'default',
-                  userSelect: isHandToolActive ? 'none' : 'auto',
-                }}>
+                style={Platform.select({
+                  web: {
+                    cursor: isHandToolActive
+                      ? isDragging.current
+                        ? 'grabbing'
+                        : 'grab'
+                      : 'default',
+                    userSelect: isHandToolActive ? 'none' : 'auto',
+                  } as any,
+                })}>
                 <View
                   ref={gridWrapperRef}
                   onLayout={measureGridOrigin}
@@ -247,6 +250,7 @@ export default function New() {
                     isMobile={isMobile}
                     isHandToolActive={isHandToolActive}
                     onPlaceInZone={placeInZone}
+                    onDragMove={updateItemPosition}
                     onClearZone={clearZone}
                     onDestroyItem={destroyItem}
                   />

@@ -35,6 +35,7 @@ export interface AircraftConfig {
 export interface PlacedItem {
   id: string;
   isPlaced: boolean;
+  isDragging?: boolean;
   parentRectId: string | null;
   xPos: number;
   yPos: number;

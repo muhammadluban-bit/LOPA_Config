@@ -86,7 +86,14 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
       updateCurrentSquares((prev) =>
         prev.map((sq) =>
           sq.id === squareId
-            ? { ...sq, isPlaced: true, parentRectId: rectId, xPos: finalX, yPos: finalY }
+            ? {
+                ...sq,
+                isPlaced: true,
+                isDragging: false,
+                parentRectId: rectId,
+                xPos: finalX,
+                yPos: finalY,
+              }
             : sq
         )
       );
@@ -98,7 +105,19 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
     (squareId: string) => {
       updateCurrentSquares((prev) =>
         prev.map((sq) =>
-          sq.id === squareId ? { ...sq, isPlaced: false, parentRectId: null } : sq
+          sq.id === squareId ? { ...sq, isDragging: true } : sq
+        )
+      );
+    },
+    [updateCurrentSquares]
+  );
+
+
+  const updateItemPosition = useCallback(
+    (squareId: string, x: number, y: number) => {
+      updateCurrentSquares((prev) =>
+        prev.map((sq) =>
+          sq.id === squareId ? { ...sq, xPos: x, yPos: y } : sq
         )
       );
     },
@@ -155,6 +174,7 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
     spawnItem,
     placeInZone,
     clearZone,
+    updateItemPosition,
     destroyItem,
     spawnPlacedItem,
   };

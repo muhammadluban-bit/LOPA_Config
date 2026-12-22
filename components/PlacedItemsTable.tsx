@@ -29,9 +29,6 @@ export default function PlacedItemsTable({
         </Text>
         <Text style={[styles.cell, styles.headerText, styles.colNum]}>STA</Text>
         <Text style={[styles.cell, styles.headerText, styles.colNum]}>Y</Text>
-        <Text style={[styles.cell, styles.headerText, styles.colSize]}>
-          Size (W×H)
-        </Text>
       </View>
 
       <ScrollView style={styles.bodyScroll}>
@@ -41,7 +38,7 @@ export default function PlacedItemsTable({
 
           return (
             <View key={sq.id} style={styles.row}>
-              <View style={[styles.cell, styles.colItem, styles.itemCell]}>
+              <View style={[styles.colItem, styles.itemCell]}>
                 <View
                   style={[
                     styles.swatch,
@@ -58,9 +55,6 @@ export default function PlacedItemsTable({
               </Text>
               <Text style={[styles.cell, styles.bodyText, styles.colNum]}>
                 {yCoord}
-              </Text>
-              <Text style={[styles.cell, styles.bodyText, styles.colSize]}>
-                {sq.typeConfig.width}×{sq.typeConfig.height}
               </Text>
             </View>
           );
@@ -123,8 +117,5 @@ const styles = StyleSheet.create({
   },
   colNum: {
     flex: 1,
-  },
-  colSize: {
-    flex: 1.5,
   },
 });

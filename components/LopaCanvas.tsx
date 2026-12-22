@@ -18,6 +18,7 @@ interface LopaCanvasProps {
     finalX: number,
     finalY: number
   ) => void;
+  onDragMove: (squareId: string, x: number, y: number) => void;
   onClearZone: (squareId: string) => void;
   onDestroyItem: (squareId: string) => void;
 }
@@ -30,6 +31,7 @@ export default function LopaCanvas({
   isMobile,
   isHandToolActive,
   onPlaceInZone,
+  onDragMove,
   onClearZone,
   onDestroyItem,
 }: LopaCanvasProps) {
@@ -98,6 +100,7 @@ export default function LopaCanvas({
             isMobile={isMobile}
             disabled={isHandToolActive}
             onPlacedInZone={onPlaceInZone}
+            onDragMove={onDragMove}
             onClearZone={() => onClearZone(square.id)}
             onSpawnNext={() => {}}
             onDestroy={() => onDestroyItem(square.id)}
