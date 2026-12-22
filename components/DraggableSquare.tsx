@@ -82,26 +82,21 @@ export default function DraggableSquare({
     translateY,
   ]);
 
-  const handleGlideHomeAndDestroy = () => {
+  const handleDestroyNow = () => {
     setIsDestroying(true);
     setWasPlaced(false);
-
-    translateX.value = withSpring(defaultSpawnX);
-    translateY.value = withSpring(defaultSpawnY, {}, (isFinished) => {
-      if (isFinished) {
-        scheduleOnRN(onDestroy, item.id);
-      }
-    });
+    onDestroy(item.id);
   };
 
   const resetPosition = () => {
     if (item.isPlaced || wasPlaced) {
-      handleGlideHomeAndDestroy();
+      handleDestroyNow();
     } else {
       translateX.value = withSpring(defaultSpawnX);
       translateY.value = withSpring(defaultSpawnY);
     }
   };
+
   const panGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
     .onStart(() => {
@@ -236,7 +231,7 @@ export default function DraggableSquare({
         {isCrossVisible && (
           <TouchableOpacity
             style={styles.crossContainer}
-            onPress={handleGlideHomeAndDestroy}
+            onPress={handleDestroyNow}
             activeOpacity={0.7}>
             <View style={styles.crossGraphicWrapper}>
               <Text style={styles.crossText}>×</Text>
