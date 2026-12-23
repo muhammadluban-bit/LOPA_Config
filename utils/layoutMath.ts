@@ -150,3 +150,17 @@ export function toVisualY(logicalY: number, yScale = Y_SCALE_FACTOR): number {
   return logicalY * yScale;
 }
 
+//Function to convert into Px 
+type LengthUnit = "mm" | "cm" | "m" | "in";
+const UNIT_FACTORS: Record<LengthUnit, number> = {
+  in: 1,
+  m: 1/0.0254,
+  cm: 1/2.54,
+  mm: 1/25.4,
+};
+
+export function Inch(value: number, unit: LengthUnit="in"): number {
+  return value * UNIT_FACTORS[unit]*PX_PER_STA;// every inch is 2 pixels
+}
+
+

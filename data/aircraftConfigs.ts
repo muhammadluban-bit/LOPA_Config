@@ -1,4 +1,6 @@
+import { ZoomInEasyDown } from 'react-native-reanimated';
 import { AircraftConfig } from '../types/lopa';
+import {Inch} from '../utils/layoutMath';
 
 export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
   a320: {
@@ -7,12 +9,10 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
     canvasWidth: 3002,
     canvasHeight: 291,
     zones: [
-      { id: 'left-vert', label: 'FWD', top: 35, left: 20, width: 85, height: 230 },
-      { id: 'top-row', label: 'UPPER', top: 35, left: 125, width: 410, height: 100 },
-      { id: 'bot-row', label: 'LOWER', top: 165, left: 125, width: 410, height: 100 },
-      { id: 'top-end', label: 'A1', top: 35, left: 550, width: 85, height: 100 },
-      { id: 'bot-end', label: 'A2', top: 165, left: 550, width: 85, height: 100 },
-      { id: 'right-vert', label: 'AFT', top: 55, left: 650, width: 85, height: 190 },
+      { id: 'left-vert', label: 'FWD', top: 35, left: Inch(242), width: Inch(280-242), height: 230 },
+      { id: 'top-row', label: 'UPPER', top: 35, left: Inch(321), width: Inch(1205-321), height: 100 },
+      { id: 'bot-row', label: 'LOWER', top: 165, left: Inch(321), width: Inch(1205-321), height: 100 },
+      { id: 'right-vert', label: 'AFT', top: 35, left: Inch(1207), width: 85, height: 230 },
     ],
     catalog: [
       {
