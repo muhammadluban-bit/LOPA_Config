@@ -94,9 +94,14 @@ export function resolveZoneDrop(
   itemHeight: number,
   zone: ZoneRect,
   allItems: PlacedItem[],
-  excludeItemId?: string
+  excludeItemId?: string,
+  allowedZoneIds?: string[]
 ): { x: number; y: number } | null {
   'worklet';
+
+  if (allowedZoneIds && !allowedZoneIds.includes(zone.id)) {
+    return null;
+  }
 
   if (itemWidth > zone.width || itemHeight > zone.height) {
     return null;
@@ -109,7 +114,6 @@ export function resolveZoneDrop(
       !other.isDragging &&
       other.parentRectId === zone.id
   );
-
 
   if (!isVertical) {
     const finalX = resolveAxisTopLeft(
@@ -133,6 +137,7 @@ export function resolveZoneDrop(
   if (finalY === null) return null;
   return { x: zone.left + (zone.width - itemWidth) / 2, y: finalY };
 }
+
 
 export const PX_PER_STA = 2; // Matches Grid.tsx (200px = STA 100)
 
@@ -163,4 +168,13 @@ export function Inch(value: number, unit: LengthUnit="in"): number {
   return value * UNIT_FACTORS[unit]*PX_PER_STA;// every inch is 2 pixels
 }
 
+//Allowed Zones for Draggable Squares:
+export function isZoneAllowed(
+  zoneId: string,
+  allowedZoneIds?: string[]
+): boolean {
+  'worklet';
+  if (!allowedZoneIds) return true;
+  return allowedZoneIds.includes(zoneId);
+}
 

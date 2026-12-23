@@ -137,7 +137,7 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
     category: CatalogCategory,
     rectId: string,
     finalX: number,
-    finalY: number
+    finalY: number,
     ) => {
       const newId = makeSpawnId(sub.id);
       updateCurrentSquares((prev) => [
@@ -154,6 +154,7 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
             color: category.color,
             width: sub.width,
             height: sub.height,
+            allowedZoneIds: sub.allowedZoneIds
             },
           },
         ]);

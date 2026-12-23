@@ -13,6 +13,9 @@ interface LopaCanvasProps {
   isMobile: boolean;
   isHandToolActive: boolean;
   yScale?: number;
+  highlightedZoneIds: string[] | null;
+  highlightColor?:string;
+  onDragStateChange: (allowedZoneIds: string[] | null) => void;
   onPlaceInZone: (
     squareId: string,
     rectId: string,
@@ -22,6 +25,7 @@ interface LopaCanvasProps {
   onDragMove: (squareId: string, x: number, y: number) => void;
   onClearZone: (squareId: string) => void;
   onDestroyItem: (squareId: string) => void;
+  
 }
 
 export default function LopaCanvas({
@@ -32,6 +36,9 @@ export default function LopaCanvas({
   isMobile,
   isHandToolActive,
   yScale = Y_SCALE_FACTOR,
+  highlightedZoneIds,
+  highlightColor,
+  onDragStateChange,
   onPlaceInZone,
   onDragMove,
   onClearZone,
@@ -61,10 +68,11 @@ export default function LopaCanvas({
             : [{ scale: zoom }],
         },
       ]}>
-      {/* Dashed Drop Zones (stretched visually along Y) */}
+      {/* Dashed Drop Zones */}
       {zones.map((rect) => {
         const visualTop = rect.top * yScale;
         const visualHeight = rect.height * yScale;
+        const isHighlighted = highlightedZoneIds?.includes(rect.id) ?? false;
 
         return (
           <View
@@ -80,7 +88,12 @@ export default function LopaCanvas({
               },
             ]}>
             <Text style={styles.rectLabel}>{rect.label}</Text>
-            <DashedRectangle width={rect.width} height={visualHeight} />
+            <DashedRectangle
+              width={rect.width}
+              height={visualHeight}
+              isHighlighted={isHighlighted}
+              highlightColor={highlightColor}
+            />
           </View>
         );
       })}
@@ -100,6 +113,7 @@ export default function LopaCanvas({
           yScale={yScale}
           isMobile={isMobile}
           disabled={isHandToolActive}
+          onDragStateChange={onDragStateChange}
           onPlacedInZone={onPlaceInZone}
           onDragMove={onDragMove}
           onClearZone={() => onClearZone(square.id)}

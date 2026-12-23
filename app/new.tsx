@@ -22,7 +22,6 @@ import { useLopaCanvas } from '../hooks/useLopaCanvas';
 import PlacedItemsTable from '../components/PlacedItemsTable';
 import { Y_SCALE_FACTOR } from '../utils/layoutMath';
 
-
 export default function New() {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -44,6 +43,9 @@ export default function New() {
     destroyItem,
   } = useLopaCanvas('a320');
 
+  const [highlightedZoneIds, setHighlightedZoneIds] = useState<string[] | null>(
+    null
+  );
   const [zoom, setZoom] = useState<number>(1);
   const [isHandToolActive, setIsHandToolActive] = useState<boolean>(false);
 
@@ -75,7 +77,6 @@ export default function New() {
     };
   }, [measureGridOrigin, zoom, isMobile, activeAircraft.canvasHeight]);
 
-
   const zoomIn = () => setZoom((z) => Math.min(z * 1.2, 5));
   const zoomOut = () => setZoom((z) => Math.max(z / 1.2, 0.2));
   const handleReset = () => setZoom(1);
@@ -95,7 +96,6 @@ export default function New() {
     const gridPx = baseRows * zoom;
     return isMobile ? gridPx : gridPx + RULER_HEIGHT * zoom;
   }, [isMobile, activeAircraft.canvasWidth, activeAircraft.canvasHeight, zoom]);
-
 
   const handleMouseDown = (e: any) => {
     if (!isHandToolActive) return;
@@ -251,8 +251,12 @@ export default function New() {
                     squares={squares}
                     rulerHeight={RULER_HEIGHT}
                     zoom={zoom}
+                    yScale={Y_SCALE_FACTOR}
                     isMobile={isMobile}
                     isHandToolActive={isHandToolActive}
+                    highlightedZoneIds={highlightedZoneIds}
+                    highlightColor={activeCategory.color}
+                    onDragStateChange={setHighlightedZoneIds}
                     onPlaceInZone={placeInZone}
                     onDragMove={updateItemPosition}
                     onClearZone={clearZone}
@@ -298,14 +302,13 @@ export default function New() {
                 zones={activeAircraft.zones}
                 allItems={squares}
                 getViewportInfo={getViewportInfo}
+                onDragStateChange={setHighlightedZoneIds}
                 onDropInZone={spawnPlacedItem}
               />
             ))}
           </View>
-            <PlacedItemsTable
-            items={squares}
-            zones={activeAircraft.zones}
-          />
+
+          <PlacedItemsTable items={squares} zones={activeAircraft.zones} />
         </View>
       </View>
     </GestureHandlerRootView>

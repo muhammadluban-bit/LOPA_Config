@@ -31,6 +31,7 @@ interface DockSpawnerItemProps {
   zones: ZoneRect[];
   allItems: PlacedItem[];
   getViewportInfo: () => GridViewportInfo;
+  onDragStateChange?: (allowedZoneIds: string[] | null) => void;
   onDropInZone: (
     sub: ItemSubType,
     category: CatalogCategory,
@@ -46,6 +47,7 @@ export default function DockSpawnerItem({
   zones,
   allItems,
   getViewportInfo,
+  onDragStateChange,
   onDropInZone,
 }: DockSpawnerItemProps) {
   const translateX = useSharedValue(0);
@@ -89,7 +91,9 @@ export default function DockSpawnerItem({
         subType.width,
         subType.height,
         matchedRect,
-        allItems
+        allItems,
+        undefined,
+        subType.allowedZoneIds
       );
 
       if (resolved) {
@@ -110,6 +114,11 @@ export default function DockSpawnerItem({
   const panGesture = Gesture.Pan()
     .onStart(() => {
       isDragging.value = true;
+      if (onDragStateChange) {
+        const activeIds =
+          subType.allowedZoneIds ?? zones.map((z) => z.id);
+        scheduleOnRN(onDragStateChange, activeIds);
+      }
     })
     .onUpdate((event) => {
       translateX.value = event.translationX;
@@ -120,6 +129,12 @@ export default function DockSpawnerItem({
       scheduleOnRN(resolveDropOnJS, event.absoluteX, event.absoluteY);
       translateX.value = withSpring(0);
       translateY.value = withSpring(0);
+    })
+    .onFinalize(() => {
+      isDragging.value = false;
+      if (onDragStateChange) {
+        scheduleOnRN(onDragStateChange, null);
+      }
     });
 
   const animatedStyle = useAnimatedStyle(() => ({

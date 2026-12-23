@@ -22,6 +22,7 @@ interface DraggableSquareProps {
   yScale?: number;
   isMobile?: boolean;
   disabled?: boolean;
+  onDragStateChange?: (allowedZoneIds: string[] | null) => void;
   onPlacedInZone: (
     squareId: string,
     rectId: string,
@@ -47,6 +48,7 @@ export default function DraggableSquare({
   yScale = Y_SCALE_FACTOR,
   isMobile = false,
   disabled = false,
+  onDragStateChange,
   onPlacedInZone,
   onDragMove,
   onClearZone,
@@ -108,6 +110,12 @@ export default function DraggableSquare({
 
       scheduleOnRN(() => setIsDragging(true));
 
+      if (onDragStateChange) {
+        const activeIds =
+          item.typeConfig.allowedZoneIds ?? zones.map((z) => z.id);
+        scheduleOnRN(onDragStateChange, activeIds);
+      }
+
       if (item.isPlaced) {
         scheduleOnRN(onClearZone, item.id);
       }
@@ -157,7 +165,8 @@ export default function DraggableSquare({
           sqHeight,
           matchedRect,
           allItems,
-          item.id
+          item.id,
+          item.typeConfig.allowedZoneIds
         );
 
         if (!resolved) {
@@ -196,6 +205,12 @@ export default function DraggableSquare({
         } else {
           resetPosition();
         }
+      }
+    })
+    .onFinalize(() => {
+      scheduleOnRN(() => setIsDragging(false));
+      if (onDragStateChange) {
+        scheduleOnRN(onDragStateChange, null);
       }
     });
 

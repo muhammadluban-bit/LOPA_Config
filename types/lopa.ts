@@ -5,6 +5,7 @@ export interface ItemSubType {
   label: string;
   width: number;
   height: number;
+  allowedZoneIds?: string[];
 }
 
 export interface CatalogCategory {
@@ -45,5 +46,7 @@ export interface PlacedItem {
     color: string;
     width: number;
     height: number;
+    allowedZoneIds?: string[];
   };
+  
 }

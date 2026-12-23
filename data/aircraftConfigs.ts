@@ -22,7 +22,7 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
         subTypes: [
           { id: 'lav-a', label: 'LAV A', width: 60, height: 60 },
           { id: 'lav-d', label: 'LAV D', width: 65, height: 60 },
-          { id: 'lav-e', label: 'LAV E', width: 70, height: 65 },
+          { id: 'lav-e', label: 'LAV E', width: 70, height: 65, allowedZoneIds: ['bot-row'] },
         ],
       },
       {
