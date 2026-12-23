@@ -10,9 +10,9 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
     canvasHeight: 291,
     zones: [
       { id: 'left-vert', label: 'FWD', top: 35, left: Inch(242), width: Inch(280-242), height: 230 },
-      { id: 'top-row', label: 'UPPER', top: 35, left: Inch(321), width: Inch(1205-321), height: 100 },
-      { id: 'bot-row', label: 'LOWER', top: 165, left: Inch(321), width: Inch(1205-321), height: 100 },
-      { id: 'right-vert', label: 'AFT', top: 35, left: Inch(1207), width: 85, height: 230 },
+      { id: 'top-row', label: 'UPPER', top: 35, left: Inch(321), width: Inch(1244-321), height: 100 },
+      { id: 'bot-row', label: 'LOWER', top: 165, left: Inch(321), width: Inch(1244-321), height: 100 },
+      { id: 'right-vert', label: 'AFT', top: 35, left: Inch(1284), width: 1323-1284, height: 230 },
     ],
     catalog: [
       {
