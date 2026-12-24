@@ -147,13 +147,18 @@ const centerY = topY + fuselageHeight / 2;
   // 5. EXTERIOR WHITE MASK
   // -----------------------------------------
 
-  const outerPath = `
-    M 0 0
-    H ${canvasWidth}
-    V ${canvasHeight}
-    H 0
-    Z
-  `;
+    const maskX = config.maskX ?? 0;
+    const maskY = config.maskY ?? 0;
+    const maskWidth = config.maskWidth ?? canvasWidth;
+    const maskHeight = config.maskHeight ?? canvasHeight;
+
+    const outerPath = `
+        M ${maskX} ${maskY}
+        H ${maskX + maskWidth}
+        V ${maskY + maskHeight}
+        H ${maskX}
+        Z
+    `;
 
   // -----------------------------------------
   // 6. INDEPENDENT WHITE MASKING

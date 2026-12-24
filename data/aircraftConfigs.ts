@@ -35,6 +35,12 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
         fillColor: '#E8EDF1',
         outlineColor: '#64748B',
       },
+
+      // Outer mask rectangle
+        maskX: Inch(1.5),
+        maskY: Inch(1.5),
+        maskWidth: Inch(1498),
+        maskHeight: Inch(197.5),
     },
     zones: [//add fuselage.startY to Y coordinates (top)
       { id: 'left-vert', label: 'FWD', top: Inch(5), left: Inch(242), width: Inch(280-242), height: 270 },

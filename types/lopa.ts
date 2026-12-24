@@ -76,6 +76,11 @@ export interface FuselageConfig {
     fillColor: string;
     outlineColor: string;
   };
+  
+  maskX?: number;
+  maskY?: number;
+  maskWidth?: number;
+  maskHeight?: number;
 }
 
 export interface AircraftConfig {
