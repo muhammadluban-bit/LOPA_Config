@@ -47,6 +47,43 @@ export interface PlacedItem {
     width: number;
     height: number;
     allowedZoneIds?: string[];
+  }; 
+}
+
+export interface FuselageConfig {
+  startY?: number;
+  constantStartSta: number;
+  constantEndSta: number;
+  constantHeight: number;
+
+  // Optional curvature adjustments
+  noseCurvature?: number;
+  tailCurvature?: number;
+
+  // Independent white masking
+  whiteNoseEndSta: number;
+  whiteTailStartSta: number;
+
+  cockpit?: {
+    startSta: number;
+    endSta: number;
+    color: string;
   };
-  
+
+  tail?: {
+    startSta: number;
+    endSta: number;
+    fillColor: string;
+    outlineColor: string;
+  };
+}
+
+export interface AircraftConfig {
+  id: string;
+  name: string;
+  canvasWidth: number;
+  canvasHeight: number;
+  zones: ZoneRect[];
+  catalog: CatalogCategory[];
+  fuselage?: FuselageConfig;
 }

@@ -7,7 +7,35 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
     id: 'a320',
     name: 'Airbus A320',
     canvasWidth: 3002,
-    canvasHeight: Inch(146),
+    canvasHeight: Inch(200),
+    fuselage: {
+      // Fuselage geometry
+      startY: Inch(30),
+      constantStartSta: Inch(300),
+      constantEndSta: Inch(1180),
+      constantHeight: Inch(146),
+
+      // Curvature controls
+      noseCurvature: 0.5,
+      tailCurvature: 0.6,
+
+      // Independent white masking
+      whiteNoseEndSta: Inch(200),
+      whiteTailStartSta: Inch(1340),
+
+      cockpit: {
+        startSta: 0,
+        endSta: Inch(240),
+        color: '#287E8C',
+      },
+
+      tail: {
+        startSta: Inch(1340),
+        endSta: Inch(1500),
+        fillColor: '#E8EDF1',
+        outlineColor: '#64748B',
+      },
+    },
     zones: [
       { id: 'left-vert', label: 'FWD', top: 35, left: Inch(242), width: Inch(280-242), height: 230 },
       { id: 'top-row', label: 'UPPER', top: Inch(2), left: Inch(321), width: Inch(1244-321), height: Inch(61) },
@@ -33,7 +61,7 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
           { id: 'gal-g1', label: 'G1', width: 80, height: 60 },
           { id: 'gal-g2', label: 'G2', width: 85, height: 60 },
           { id: 'gal-g3', label: 'G3', width: 90, height: 65 },
-          { id: 'gal-g5', label: 'G5', width: Inch(1323-1284), height: 150 },
+          { id: 'gal-g5', label: 'G5', width: Inch(1323-1284), height: 200 },
         ],
       },
       {

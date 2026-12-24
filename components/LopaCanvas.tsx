@@ -4,6 +4,7 @@ import { AircraftConfig, PlacedItem } from '../types/lopa';
 import { Y_SCALE_FACTOR } from '../utils/layoutMath';
 import DashedRectangle from './DashedRectangle';
 import DraggableSquare from './DraggableSquare';
+import FuselageMask from './FuselageMask';
 
 interface LopaCanvasProps {
   aircraft: AircraftConfig;
@@ -71,6 +72,14 @@ export default function LopaCanvas({
             : [{ scale: zoom }],
         },
       ]}>
+      {/* Aircraft Fuselage Mask */}
+      {aircraft.fuselage && (
+        <FuselageMask
+          canvasWidth={canvasWidth}
+          canvasHeight={canvasHeight}
+          config={aircraft.fuselage}
+        />
+      )}
       {/* Dashed Drop Zones */}
       {zones.map((rect) => {
         const visualTop = rect.top * yScale;
