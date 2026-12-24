@@ -72,14 +72,7 @@ export default function LopaCanvas({
             : [{ scale: zoom }],
         },
       ]}>
-      {/* Aircraft Fuselage Mask */}
-      {aircraft.fuselage && (
-        <FuselageMask
-          canvasWidth={canvasWidth}
-          canvasHeight={canvasHeight}
-          config={aircraft.fuselage}
-        />
-      )}
+      
       {/* Dashed Drop Zones */}
       {zones.map((rect) => {
         const visualTop = rect.top * yScale;
@@ -134,6 +127,27 @@ export default function LopaCanvas({
           isDockMenuMode={false}
         />
       ))}
+      {/* TOPMOST FUSELAGE MASK */}
+      {aircraft.fuselage && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: canvasWidth,
+            height: canvasHeight * yScale,
+            zIndex: 9999,
+            elevation: 9999,
+          }}
+        >
+          <FuselageMask
+            canvasWidth={canvasWidth}
+            canvasHeight={canvasHeight * yScale}
+            config={aircraft.fuselage}
+          />
+        </View>
+      )}
     </View>
   );
 }
