@@ -46,6 +46,19 @@ export default function New() {
   const [highlightedZoneIds, setHighlightedZoneIds] = useState<string[] | null>(
     null
   );
+
+  const [dragHighlightColor, setDragHighlightColor] = useState<string | null>(
+  null
+  );
+
+  const handleDragStateChange = (
+    allowedZoneIds: string[] | null,
+    color?: string
+  ) => {
+    setHighlightedZoneIds(allowedZoneIds);
+    setDragHighlightColor(allowedZoneIds ? color ?? null : null);
+  };
+
   const [zoom, setZoom] = useState<number>(1);
   const [isHandToolActive, setIsHandToolActive] = useState<boolean>(false);
 
@@ -255,8 +268,8 @@ export default function New() {
                     isMobile={isMobile}
                     isHandToolActive={isHandToolActive}
                     highlightedZoneIds={highlightedZoneIds}
-                    highlightColor={activeCategory.color}
-                    onDragStateChange={setHighlightedZoneIds}
+                    highlightColor={dragHighlightColor ?? activeCategory.color}
+                    onDragStateChange={handleDragStateChange}
                     onPlaceInZone={placeInZone}
                     onDragMove={updateItemPosition}
                     onClearZone={clearZone}
@@ -302,7 +315,7 @@ export default function New() {
                 zones={activeAircraft.zones}
                 allItems={squares}
                 getViewportInfo={getViewportInfo}
-                onDragStateChange={setHighlightedZoneIds}
+                onDragStateChange={handleDragStateChange}
                 onDropInZone={spawnPlacedItem}
               />
             ))}

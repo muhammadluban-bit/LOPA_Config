@@ -7,13 +7,18 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+
 import {
   CatalogCategory,
   ItemSubType,
   PlacedItem,
   ZoneRect,
 } from '../types/lopa';
-import { resolveZoneDrop, Y_SCALE_FACTOR } from '../utils/layoutMath';
+
+import {
+  resolveZoneDrop,
+  Y_SCALE_FACTOR,
+} from '../utils/layoutMath';
 
 export interface GridViewportInfo {
   originX: number;
@@ -30,8 +35,14 @@ interface DockSpawnerItemProps {
   category: CatalogCategory;
   zones: ZoneRect[];
   allItems: PlacedItem[];
+
   getViewportInfo: () => GridViewportInfo;
-  onDragStateChange?: (allowedZoneIds: string[] | null) => void;
+
+  onDragStateChange?: (
+    allowedZoneIds: string[] | null,
+    color?: string
+  ) => void;
+
   onDropInZone: (
     sub: ItemSubType,
     category: CatalogCategory,
@@ -50,6 +61,7 @@ export default function DockSpawnerItem({
   onDragStateChange,
   onDropInZone,
 }: DockSpawnerItemProps) {
+
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
   const isDragging = useSharedValue(false);
@@ -68,10 +80,19 @@ export default function DockSpawnerItem({
     const localX = isMobile
       ? (absY - originY) / zoom
       : (absX - originX) / zoom;
+
     const localY = isMobile
-      ? (originX + rulerHeight * zoom + canvasHeight * zoom - absX) /
-        (zoom * yScale)
-      : (absY - originY - rulerHeight * zoom) / (zoom * yScale);
+      ? (
+          originX +
+          rulerHeight * zoom +
+          canvasHeight * zoom -
+          absX
+        ) / (zoom * yScale)
+      : (
+          absY -
+          originY -
+          rulerHeight * zoom
+        ) / (zoom * yScale);
 
     const dropLeft = localX - subType.width / 2;
     const dropTop = localY - subType.height / 2;
@@ -112,26 +133,45 @@ export default function DockSpawnerItem({
   };
 
   const panGesture = Gesture.Pan()
+
     .onStart(() => {
       isDragging.value = true;
+
+      // Highlight zones using the dock item's category colour
       if (onDragStateChange) {
         const activeIds =
           subType.allowedZoneIds ?? zones.map((z) => z.id);
-        scheduleOnRN(onDragStateChange, activeIds);
+
+        scheduleOnRN(
+          onDragStateChange,
+          activeIds,
+          category.color
+        );
       }
     })
+
     .onUpdate((event) => {
       translateX.value = event.translationX;
       translateY.value = event.translationY;
     })
+
     .onEnd((event) => {
       isDragging.value = false;
-      scheduleOnRN(resolveDropOnJS, event.absoluteX, event.absoluteY);
+
+      scheduleOnRN(
+        resolveDropOnJS,
+        event.absoluteX,
+        event.absoluteY
+      );
+
       translateX.value = withSpring(0);
       translateY.value = withSpring(0);
     })
+
     .onFinalize(() => {
       isDragging.value = false;
+
+      // Remove highlighting when dragging finishes
       if (onDragStateChange) {
         scheduleOnRN(onDragStateChange, null);
       }
@@ -156,7 +196,8 @@ export default function DockSpawnerItem({
             backgroundColor: category.color,
           },
           animatedStyle,
-        ]}>
+        ]}
+      >
         <Text style={styles.label}>{subType.label}</Text>
       </Animated.View>
     </GestureDetector>
@@ -174,6 +215,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 4,
   },
+
   label: {
     color: '#FFF',
     fontSize: 10,

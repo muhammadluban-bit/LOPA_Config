@@ -7,12 +7,12 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
     id: 'a320',
     name: 'Airbus A320',
     canvasWidth: 3002,
-    canvasHeight: 291,
+    canvasHeight: Inch(146),
     zones: [
       { id: 'left-vert', label: 'FWD', top: 35, left: Inch(242), width: Inch(280-242), height: 230 },
-      { id: 'top-row', label: 'UPPER', top: 35, left: Inch(321), width: Inch(1244-321), height: 100 },
-      { id: 'bot-row', label: 'LOWER', top: 165, left: Inch(321), width: Inch(1244-321), height: 100 },
-      { id: 'right-vert', label: 'AFT', top: 35, left: Inch(1284), width: 1323-1284, height: 230 },
+      { id: 'top-row', label: 'UPPER', top: Inch(2), left: Inch(321), width: Inch(1244-321), height: Inch(61) },
+      { id: 'bot-row', label: 'LOWER', top: Inch(2+61+20), left: Inch(321), width: Inch(1244-321), height: Inch(61) },
+      { id: 'right-vert', label: 'AFT', top: 35, left: Inch(1284), width: Inch(1323-1284), height: 230 },
     ],
     catalog: [
       {
@@ -33,7 +33,7 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
           { id: 'gal-g1', label: 'G1', width: 80, height: 60 },
           { id: 'gal-g2', label: 'G2', width: 85, height: 60 },
           { id: 'gal-g3', label: 'G3', width: 90, height: 65 },
-          { id: 'gal-g5', label: 'G5', width: 95, height: 70 },
+          { id: 'gal-g5', label: 'G5', width: Inch(1323-1284), height: 150 },
         ],
       },
       {
@@ -52,7 +52,7 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
   b777: {
     id: 'b777',
     name: 'Boeing 777',
-    canvasWidth: 980,
+    canvasWidth: Inch(3000),
     canvasHeight: 410,
     zones: [
       { id: 'fwd-zone', label: 'FWD', top: 40, left: 20, width: 95, height: 330 },

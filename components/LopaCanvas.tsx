@@ -15,7 +15,10 @@ interface LopaCanvasProps {
   yScale?: number;
   highlightedZoneIds: string[] | null;
   highlightColor?:string;
-  onDragStateChange: (allowedZoneIds: string[] | null) => void;
+  onDragStateChange: (
+    allowedZoneIds: string[] | null,
+    color?: string
+   ) => void;
   onPlaceInZone: (
     squareId: string,
     rectId: string,

@@ -22,13 +22,19 @@ interface DraggableSquareProps {
   yScale?: number;
   isMobile?: boolean;
   disabled?: boolean;
-  onDragStateChange?: (allowedZoneIds: string[] | null) => void;
+
+  onDragStateChange?: (
+    allowedZoneIds: string[] | null,
+    color?: string
+  ) => void;
+
   onPlacedInZone: (
     squareId: string,
     rectId: string,
     finalX: number,
     finalY: number
   ) => void;
+
   onDragMove?: (squareId: string, x: number, y: number) => void;
   onClearZone: (squareId: string) => void;
   onSpawnNext: () => void;
@@ -56,8 +62,13 @@ export default function DraggableSquare({
   onDestroy,
   isDockMenuMode = false,
 }: DraggableSquareProps) {
-  const { width: sqWidth, height: sqHeight, color: sqColor, label: sqLabel } =
-    item.typeConfig;
+
+  const {
+    width: sqWidth,
+    height: sqHeight,
+    color: sqColor,
+    label: sqLabel,
+  } = item.typeConfig;
 
   const [wasPlaced, setWasPlaced] = useState(item.isPlaced);
   const [isDragging, setIsDragging] = useState(false);
@@ -65,8 +76,10 @@ export default function DraggableSquare({
 
   const translateX = useSharedValue(item.xPos);
   const translateY = useSharedValue(item.yPos);
+
   const contextX = useSharedValue(0);
   const contextY = useSharedValue(0);
+
   const startPosX = useSharedValue(item.xPos);
   const startPosY = useSharedValue(item.yPos);
 
@@ -100,30 +113,41 @@ export default function DraggableSquare({
       translateY.value = withSpring(defaultSpawnY);
     }
   };
+
   const panGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
+
     .onStart(() => {
       contextX.value = translateX.value;
       contextY.value = translateY.value;
+
       startPosX.value = translateX.value;
       startPosY.value = translateY.value;
 
       scheduleOnRN(() => setIsDragging(true));
 
+      // Highlight allowed zones using the dragged item's colour
       if (onDragStateChange) {
         const activeIds =
           item.typeConfig.allowedZoneIds ?? zones.map((z) => z.id);
-        scheduleOnRN(onDragStateChange, activeIds);
+
+        scheduleOnRN(
+          onDragStateChange,
+          activeIds,
+          item.typeConfig.color
+        );
       }
 
       if (item.isPlaced) {
         scheduleOnRN(onClearZone, item.id);
       }
     })
+
     .onUpdate((event) => {
       const dx = isMobile
         ? event.translationY / zoom
         : event.translationX / zoom;
+
       const dy = isMobile
         ? -event.translationX / (zoom * yScale)
         : event.translationY / (zoom * yScale);
@@ -138,6 +162,7 @@ export default function DraggableSquare({
         scheduleOnRN(onDragMove, item.id, nextX, nextY);
       }
     })
+
     .onEnd(() => {
       scheduleOnRN(() => setIsDragging(false));
 
@@ -145,11 +170,15 @@ export default function DraggableSquare({
       const centerY = translateY.value + sqHeight / 2;
 
       let matchedRect: ZoneRect | null = null;
+
       for (const rect of zones) {
         const isInsideY =
-          centerY >= rect.top && centerY <= rect.top + rect.height;
+          centerY >= rect.top &&
+          centerY <= rect.top + rect.height;
+
         const isInsideX =
-          centerX >= rect.left && centerX <= rect.left + rect.width;
+          centerX >= rect.left &&
+          centerX <= rect.left + rect.width;
 
         if (isInsideY && isInsideX) {
           matchedRect = rect;
@@ -179,6 +208,7 @@ export default function DraggableSquare({
         }
 
         scheduleOnRN(() => setWasPlaced(true));
+
         scheduleOnRN(
           onPlacedInZone,
           item.id,
@@ -186,13 +216,22 @@ export default function DraggableSquare({
           resolved.x,
           resolved.y
         );
+
         translateX.value = withSpring(resolved.x);
         translateY.value = withSpring(resolved.y);
-      } else {
-        const isInsideRedCanvasX = centerX >= 0 && centerX <= canvasWidth;
-        const isInsideRedCanvasY = centerY >= 0 && centerY <= canvasHeight;
 
-        if (wasPlaced && isInsideRedCanvasX && isInsideRedCanvasY) {
+      } else {
+        const isInsideRedCanvasX =
+          centerX >= 0 && centerX <= canvasWidth;
+
+        const isInsideRedCanvasY =
+          centerY >= 0 && centerY <= canvasHeight;
+
+        if (
+          wasPlaced &&
+          isInsideRedCanvasX &&
+          isInsideRedCanvasY
+        ) {
           scheduleOnRN(
             onPlacedInZone,
             item.id,
@@ -200,15 +239,20 @@ export default function DraggableSquare({
             startPosX.value,
             startPosY.value
           );
+
           translateX.value = withSpring(startPosX.value);
           translateY.value = withSpring(startPosY.value);
+
         } else {
           resetPosition();
         }
       }
     })
+
     .onFinalize(() => {
       scheduleOnRN(() => setIsDragging(false));
+
+      // Clear zone highlighting when dragging finishes
       if (onDragStateChange) {
         scheduleOnRN(onDragStateChange, null);
       }
@@ -242,14 +286,16 @@ export default function DraggableSquare({
             zIndex: isDragging || isDestroying ? 999 : 1,
           },
           rStyle,
-        ]}>
+        ]}
+      >
         <Text style={styles.squareLabel}>{sqLabel}</Text>
 
         {isCrossVisible && (
           <TouchableOpacity
             style={styles.crossContainer}
             onPress={handleDestroyNow}
-            activeOpacity={0.7}>
+            activeOpacity={0.7}
+          >
             <View style={styles.crossGraphicWrapper}>
               <Text style={styles.crossText}>×</Text>
             </View>
@@ -272,11 +318,13 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 4,
   },
+
   squareLabel: {
     color: '#FFF',
     fontSize: 10,
     fontWeight: 'bold',
   },
+
   crossContainer: {
     position: 'absolute',
     top: -6,
@@ -287,6 +335,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+
   crossGraphicWrapper: {
     width: 18,
     height: 18,
@@ -303,6 +352,7 @@ const styles = StyleSheet.create({
     shadowRadius: 1,
     elevation: 2,
   },
+
   crossText: {
     color: '#FFF',
     fontSize: 12,
