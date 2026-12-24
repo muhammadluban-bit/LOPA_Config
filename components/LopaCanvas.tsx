@@ -164,11 +164,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rectLabel: {
-    position: 'absolute',
-    top: -18,
     fontSize: 11,
     fontWeight: '600',
     color: '#6C7A89',
     textTransform: 'uppercase',
+    textAlign: 'center',
+    zIndex: 1,
   },
 });

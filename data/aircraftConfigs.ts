@@ -16,7 +16,7 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
       constantHeight: Inch(146),
 
       // Curvature controls
-      noseCurvature: 0.5,
+      noseCurvature: 0.6,
       tailCurvature: 0.6,
 
       // Independent white masking
@@ -37,10 +37,10 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
       },
     },
     zones: [//add fuselage.startY to Y coordinates (top)
-      { id: 'left-vert', label: 'FWD', top: Inch(40), left: Inch(242), width: Inch(280-242), height: 230 },
-      { id: 'top-row', label: 'UPPER', top: Inch(32), left: Inch(321), width: Inch(1244-321), height: Inch(61) },
-      { id: 'bot-row', label: 'LOWER', top: Inch(32+61+20), left: Inch(321), width: Inch(1244-321), height: Inch(61) },
-      { id: 'right-vert', label: 'AFT', top: Inch(40), left: Inch(1284), width: Inch(1323-1284), height: 230 },
+      { id: 'left-vert', label: 'FWD', top: Inch(5), left: Inch(242), width: Inch(280-242), height: 270 },
+      { id: 'top-row', label: 'UPPER', top: Inch(2), left: Inch(321), width: Inch(1244-321), height: Inch(61) },
+      { id: 'bot-row', label: 'LOWER', top: Inch(2+61+20), left: Inch(321), width: Inch(1244-321), height: Inch(61) },
+      { id: 'right-vert', label: 'AFT', top: Inch(15), left: Inch(1284), width: Inch(1323-1284), height: 230 },
     ],
     catalog: [
       {

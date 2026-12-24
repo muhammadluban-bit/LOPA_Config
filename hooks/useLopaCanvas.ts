@@ -31,7 +31,16 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
     buildInitialSpawnerKeys
   ); //e.g. {'lav-a': 'spawn-lav-a-1734284500-1','lav-d': 'spawn-lav-d-1734284500-2'}
 
-  const activeAircraft = AIRCRAFT_CONFIGS[selectedAircraftId];
+  const aircraftConfig = AIRCRAFT_CONFIGS[selectedAircraftId];
+
+  const activeAircraft = {
+    ...aircraftConfig,
+    zones: aircraftConfig.zones.map((zone) => ({
+      ...zone,
+      top: zone.top + (aircraftConfig.fuselage?.startY ?? 0),
+    })),
+  };
+
   const activeCategory =
     activeAircraft.catalog[activeCategoryIdx] ?? activeAircraft.catalog[0];//categories available from activeAircraft
   const squares = layoutsByAircraft[selectedAircraftId] ?? []; //id, isPlaced, parentRectId etc.(see const)
