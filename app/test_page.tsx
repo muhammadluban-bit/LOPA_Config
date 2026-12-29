@@ -10,7 +10,107 @@ import Animated, {
 } from 'react-native-reanimated';
 
 // ==========================================
-// 1. TYPES & BATCH SPACING EDITOR COMPONENT
+// 0. CONSTANTS & TOP-VIEW ECONOMY SEAT (LOPA)
+// ==========================================
+const GRID_SIZE = 20;
+const SEAT_WIDTH = 17;     // Seat physical depth (set < DEFAULT_PITCH so legroom gap is visible)
+const SEAT_HEIGHT = 17;    // Seat lateral width
+const DEFAULT_PITCH = 28;  // Front-of-seat to front-of-seat pitch (px)
+const HEADER_HEIGHT = 30;
+const INDICATOR_HEIGHT = 20;
+const PADDING_SIZE = 1;    // 1px edge-to-seat tolerance
+const BORDER_WIDTH = 1;
+const ROW_COUNT = 3;
+const EXTRA_TOP_HEIGHT = HEADER_HEIGHT + PADDING_SIZE + INDICATOR_HEIGHT;
+
+const INITIAL_COLS = 16;
+const INITIAL_PITCHES: Record<number, number> = { 2: 40, 4: 52 };
+
+// Converts front-to-front pitch into the clear space between adjacent seats
+function getVisualGap(pitchPx: number) {
+  'worklet';
+  return Math.max(0, pitchPx - SEAT_WIDTH);
+}
+
+function EconomySeatIcon() {
+  const backrestW = Math.max(5, Math.round(SEAT_WIDTH * 0.22));
+  const seatPanW = Math.max(8, SEAT_WIDTH - backrestW);
+  const armrestW = Math.max(8, SEAT_WIDTH - backrestW + 2);
+
+  return (
+    <View style={[seatStyles.wrapper, { width: SEAT_WIDTH, height: SEAT_HEIGHT }]}>
+      {/* Top & Bottom Armrests */}
+      <View style={[seatStyles.armrest, seatStyles.armrestTop, { width: armrestW }]} />
+      <View style={[seatStyles.armrest, seatStyles.armrestBottom, { width: armrestW }]} />
+
+      {/* Main Seat Cushion (Facing Left) */}
+      <View
+        style={[
+          seatStyles.seatPan,
+          {
+            width: seatPanW,
+            height: SEAT_HEIGHT,
+            marginRight: backrestW,
+          },
+        ]}
+      />
+
+      {/* Backrest (Right Side) */}
+      <View
+        style={[
+          seatStyles.backrest,
+          {
+            width: backrestW,
+            height: SEAT_HEIGHT,
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
+const seatStyles = StyleSheet.create({
+  wrapper: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  seatPan: {
+    backgroundColor: '#4c93e4',
+    borderTopLeftRadius: 6,
+    borderBottomLeftRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#2563eb',
+  },
+  backrest: {
+    position: 'absolute',
+    right: 0,
+    backgroundColor: '#325ac5',
+    borderTopRightRadius: 6,
+    borderBottomRightRadius: 6,
+    borderTopLeftRadius: 2,
+    borderBottomLeftRadius: 2,
+    borderWidth: 1.5,
+    borderColor: '#1b4dd4',
+  },
+  armrest: {
+    position: 'absolute',
+    left: 2,
+    height: 4,
+    backgroundColor: '#76787a',
+    borderRadius: 2,
+    zIndex: 2,
+  },
+  armrestTop: {
+    top: 0,
+  },
+  armrestBottom: {
+    bottom: 0,
+  },
+});
+
+// ==========================================
+// 1. TYPES & BATCH PITCH EDITOR COMPONENT
 // ==========================================
 interface BatchEditorProps {
   selectedCols: number[];
@@ -19,19 +119,19 @@ interface BatchEditorProps {
   onApply: () => void;
   onClearSelection: () => void;
   onDelete: () => void;
-  customColumnGaps: Record<number, number>;
-  defaultGap: number;
+  customColumnPitches: Record<number, number>;
+  defaultPitch: number;
 }
 
-function BatchSpacingEditor({ 
-  selectedCols, 
-  value, 
-  onChangeText, 
-  onApply, 
-  onClearSelection, 
+function BatchSpacingEditor({
+  selectedCols,
+  value,
+  onChangeText,
+  onApply,
+  onClearSelection,
   onDelete,
-  customColumnGaps,
-  defaultGap
+  customColumnPitches,
+  defaultPitch,
 }: BatchEditorProps) {
   if (selectedCols.length === 0) return null;
 
@@ -41,13 +141,13 @@ function BatchSpacingEditor({
     <View style={editorStyles.editorOverlay}>
       <Text style={editorStyles.editorText}>Selected: {columnLabels}</Text>
       <View style={editorStyles.editorRow}>
-        <TextInput 
-          style={editorStyles.editorInput} 
-          value={value} 
-          placeholder="Gap px"
+        <TextInput
+          style={editorStyles.editorInput}
+          value={value}
+          placeholder="Pitch px"
           placeholderTextColor="#94a3b8"
-          keyboardType="numeric" 
-          onChangeText={onChangeText} 
+          keyboardType="numeric"
+          onChangeText={onChangeText}
         />
         <TouchableOpacity style={editorStyles.saveButton} onPress={onApply}>
           <Text style={editorStyles.buttonText}>Apply to All</Text>
@@ -59,14 +159,14 @@ function BatchSpacingEditor({
           <Text style={editorStyles.buttonText}>Delete</Text>
         </TouchableOpacity>
       </View>
-      
-      {/* Bottom half display tracking active pixel values */}
+
+      {/* Bottom half display tracking active front-to-front pitch values */}
       <View style={editorStyles.infoRow}>
         {selectedCols.map(idx => {
-          const currentPx = customColumnGaps[idx] ?? defaultGap;
+          const currentPitch = customColumnPitches[idx] ?? defaultPitch;
           return (
             <Text key={`info-${idx}`} style={editorStyles.infoText}>
-              C{idx + 1}: <Text style={{ color: '#38bdf8' }}>{currentPx}px</Text>
+              C{idx + 1}: <Text style={{ color: '#38bdf8' }}>{currentPitch}px</Text>
             </Text>
           );
         })}
@@ -83,40 +183,69 @@ const editorStyles = StyleSheet.create({
   saveButton: { backgroundColor: '#22c55e', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 4 },
   buttonText: { color: '#fff', fontWeight: 'bold', fontSize: 12 },
   infoRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 10, borderTopWidth: 1, borderTopColor: '#334155', paddingTop: 8, width: '100%' },
-  infoText: { color: '#94a3b8', fontSize: 11, fontWeight: '600' }
+  infoText: { color: '#94a3b8', fontSize: 11, fontWeight: '600' },
 });
 
 // ==========================================
 // 2. WORKSPACE ENGINE & ENTRY CANVAS SCREEN
 // ==========================================
-const GRID_SIZE = 20; 
-const ASSET_SIZE = 50; 
-const HEADER_HEIGHT = 30;
-const INDICATOR_HEIGHT = 20;
-const PADDING_SIZE = 8;
-const ROW_COUNT = 3; 
-const EXTRA_TOP_HEIGHT = HEADER_HEIGHT + PADDING_SIZE + INDICATOR_HEIGHT;
+// Note: Since seats face left, column `i`'s pitch is the front-to-front distance
+// between column `i` and column `i - 1` (the seat directly in front of it).
+function computeExactBoxWidth(colCount: number, pitchesMap: Record<number, number>, fallbackPitch: number) {
+  'worklet';
+  let innerWidth = 0;
+  for (let i = 0; i < colCount; i++) {
+    if (i > 0) {
+      const pitchForCol = pitchesMap[i] ?? fallbackPitch;
+      innerWidth += getVisualGap(pitchForCol);
+    }
+    innerWidth += SEAT_WIDTH;
+  }
+  return innerWidth + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
+}
+
+function getColumnCountForWidth(boxWidth: number, pitchesMap: Record<number, number>, fallbackPitch: number) {
+  'worklet';
+  const availableWidth = boxWidth - PADDING_SIZE * 2 - BORDER_WIDTH * 2;
+  let accumulatedWidth = 0;
+  let colsCount = 0;
+  while (true) {
+    const gapBefore = colsCount === 0 ? 0 : getVisualGap(pitchesMap[colsCount] ?? fallbackPitch);
+    if (accumulatedWidth + gapBefore + SEAT_WIDTH <= availableWidth + 0.5) {
+      accumulatedWidth += gapBefore + SEAT_WIDTH;
+      colsCount++;
+    } else {
+      break;
+    }
+  }
+  return Math.max(1, colsCount);
+}
 
 export function ManualSpacingContainer({ initialX, initialY }: { initialX: number; initialY: number }) {
+  const startingWidth = computeExactBoxWidth(INITIAL_COLS, INITIAL_PITCHES, DEFAULT_PITCH);
+
   const translateX = useSharedValue(initialX);
   const translateY = useSharedValue(initialY);
   const contextX = useSharedValue(0);
   const contextY = useSharedValue(0);
-  const width = useSharedValue(540);
+  const width = useSharedValue(startingWidth);
   const contextW = useSharedValue(0);
 
-  const [currentWidth, setCurrentWidth] = useState(540);
+  const [currentWidth, setCurrentWidth] = useState(startingWidth);
   const [toggledSlots, setToggledSlots] = useState<Record<string, boolean>>({});
-  const [defaultGap] = useState<number>(8);
-  const [customColumnGaps, setCustomColumnGaps] = useState<Record<number, number>>({ 1: 30, 3: 50 });
+  const [defaultPitch] = useState<number>(DEFAULT_PITCH);
+  const [customColumnPitches, setCustomColumnPitches] = useState<Record<number, number>>(INITIAL_PITCHES);
   const [selectedCols, setSelectedCols] = useState<number[]>([]);
-  const [tempGapValue, setTempGapValue] = useState<string>('');
+  const [tempPitchValue, setTempPitchValue] = useState<string>('');
   const [isHovered, setIsHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [isHandleHovered, setIsHandleHovered] = useState(false);
 
-  const snapToGrid = (val: number) => { 'worklet'; return Math.round(val / GRID_SIZE) * GRID_SIZE; };
+  const snapToGrid = (val: number) => {
+    'worklet';
+    return Math.round(val / GRID_SIZE) * GRID_SIZE;
+  };
 
   useAnimatedReaction(
     () => width.value,
@@ -149,10 +278,13 @@ export function ManualSpacingContainer({ initialX, initialY }: { initialX: numbe
       runOnJS(setIsResizing)(true);
     })
     .onUpdate((e) => {
-      width.value = Math.max(160, contextW.value + e.translationX);
+      const minW = SEAT_WIDTH + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
+      width.value = Math.max(minW, contextW.value + e.translationX);
     })
     .onEnd(() => {
-      width.value = withSpring(snapToGrid(width.value));
+      const colsAtRelease = getColumnCountForWidth(width.value, customColumnPitches, defaultPitch);
+      const tightWidth = computeExactBoxWidth(colsAtRelease, customColumnPitches, defaultPitch);
+      width.value = tightWidth;
       runOnJS(setIsResizing)(false);
     });
 
@@ -161,17 +293,9 @@ export function ManualSpacingContainer({ initialX, initialY }: { initialX: numbe
     width: width.value,
   }));
 
-  const availableWidth = currentWidth - (PADDING_SIZE * 2);
-  let accumulatedWidth = 0, colsCount = 0;
-  while (accumulatedWidth + ASSET_SIZE <= availableWidth) {
-    accumulatedWidth += ASSET_SIZE + (customColumnGaps[colsCount] ?? defaultGap);
-    colsCount++;
-  }
-  const totalCols = Math.max(1, colsCount);
-
+  const totalCols = getColumnCountForWidth(currentWidth, customColumnPitches, defaultPitch);
   const showControls = isHovered || isDragging || isResizing || selectedCols.length > 0;
 
-  // Helper to check if every row in a column is deleted ('+')
   const isColumnFullyDeleted = (colIdx: number, slotsMap: Record<string, boolean>) => {
     for (let rIdx = 0; rIdx < ROW_COUNT; rIdx++) {
       if (!slotsMap[`${rIdx}-${colIdx}`]) return false;
@@ -180,40 +304,46 @@ export function ManualSpacingContainer({ initialX, initialY }: { initialX: numbe
   };
 
   const handleColumnIndicatorPress = (colIdx: number) => {
-    setSelectedCols(prev => 
+    setSelectedCols(prev =>
       prev.includes(colIdx) ? prev.filter(idx => idx !== colIdx) : [...prev, colIdx].sort((a, b) => a - b)
     );
   };
 
   const applyBatchSpacing = () => {
-    const numericValue = Math.max(0, Number(tempGapValue) || 0);
+    const numericPitch = Math.max(SEAT_WIDTH, Number(tempPitchValue) || defaultPitch);
 
-    // 1. Apply the new spacing to the selected columns first
-    const updatedGaps: Record<number, number> = { ...customColumnGaps };
+    // 1. Apply the new front-to-front pitch to the selected columns
+    const updatedPitches: Record<number, number> = { ...customColumnPitches };
     selectedCols.forEach(idx => {
-      updatedGaps[idx] = numericValue;
+      updatedPitches[idx] = numericPitch;
     });
 
-    // 2. Find highest column index across current view and stored maps
+    // 2. Count how many currently visible columns were completely deleted
+    let deletedVisibleCols = 0;
+    for (let i = 0; i < totalCols; i++) {
+      if (isColumnFullyDeleted(i, toggledSlots)) {
+        deletedVisibleCols++;
+      }
+    }
+
+    // 3. Collapse any completely deleted columns & shift remaining columns left
     const maxStoredCol = Math.max(
       totalCols - 1,
-      ...Object.keys(updatedGaps).map(Number),
+      ...Object.keys(updatedPitches).map(Number),
       ...Object.keys(toggledSlots).map(key => Number(key.split('-')[1]))
     );
 
-    // 3. Collapse any completely deleted columns & shift remaining columns left
-    const compactedGaps: Record<number, number> = {};
+    const compactedPitches: Record<number, number> = {};
     const compactedSlots: Record<string, boolean> = {};
     let newColIdx = 0;
 
     for (let oldColIdx = 0; oldColIdx <= maxStoredCol; oldColIdx++) {
       if (isColumnFullyDeleted(oldColIdx, toggledSlots)) {
-        // Skip this deleted column so subsequent columns take its space & reset C-numbers
         continue;
       }
 
-      if (updatedGaps[oldColIdx] !== undefined) {
-        compactedGaps[newColIdx] = updatedGaps[oldColIdx];
+      if (updatedPitches[oldColIdx] !== undefined) {
+        compactedPitches[newColIdx] = updatedPitches[oldColIdx];
       }
 
       for (let rIdx = 0; rIdx < ROW_COUNT; rIdx++) {
@@ -225,10 +355,16 @@ export function ManualSpacingContainer({ initialX, initialY }: { initialX: numbe
       newColIdx++;
     }
 
-    setCustomColumnGaps(compactedGaps);
+    // 4. Snap box width to hug the remaining columns within 1px
+    const targetCols = Math.max(1, totalCols - deletedVisibleCols);
+    const exactNewWidth = computeExactBoxWidth(targetCols, compactedPitches, defaultPitch);
+
+    setCustomColumnPitches(compactedPitches);
     setToggledSlots(compactedSlots);
+    setCurrentWidth(exactNewWidth);
+    width.value = exactNewWidth;
     setSelectedCols([]);
-    setTempGapValue('');
+    setTempPitchValue('');
   };
 
   const deleteSelectedColumns = () => {
@@ -236,29 +372,36 @@ export function ManualSpacingContainer({ initialX, initialY }: { initialX: numbe
       const updated = { ...prev };
       for (let rIdx = 0; rIdx < ROW_COUNT; rIdx++) {
         selectedCols.forEach(cIdx => {
-          updated[`${rIdx}-${cIdx}`] = true; 
+          updated[`${rIdx}-${cIdx}`] = true;
         });
       }
       return updated;
     });
     setSelectedCols([]);
-    setTempGapValue('');
+    setTempPitchValue('');
   };
 
   return (
     <View style={{ flex: 1 }}>
-      <BatchSpacingEditor 
-        selectedCols={selectedCols} value={tempGapValue} onChangeText={setTempGapValue}
-        onClearSelection={() => { setSelectedCols([]); setTempGapValue(''); }}
-        onApply={applyBatchSpacing} onDelete={deleteSelectedColumns}
-        customColumnGaps={customColumnGaps} defaultGap={defaultGap}
+      <BatchSpacingEditor
+        selectedCols={selectedCols}
+        value={tempPitchValue}
+        onChangeText={setTempPitchValue}
+        onClearSelection={() => {
+          setSelectedCols([]);
+          setTempPitchValue('');
+        }}
+        onApply={applyBatchSpacing}
+        onDelete={deleteSelectedColumns}
+        customColumnPitches={customColumnPitches}
+        defaultPitch={defaultPitch}
       />
 
-      <Animated.View 
+      <Animated.View
         style={[
-          containerStyles.boxContainer, 
+          containerStyles.boxContainer,
           showControls && containerStyles.boxContainerExpanded,
-          containerStyle
+          containerStyle,
         ]}
         onPointerEnter={() => setIsHovered(true)}
         onPointerLeave={() => setIsHovered(false)}
@@ -275,11 +418,11 @@ export function ManualSpacingContainer({ initialX, initialY }: { initialX: numbe
             <View style={containerStyles.indicatorRow}>
               {Array.from({ length: totalCols }).map((_, cIdx) => {
                 const isSelected = selectedCols.includes(cIdx);
-                const rightMargin = customColumnGaps[cIdx] ?? defaultGap;
+                const leftMargin = cIdx === 0 ? 0 : getVisualGap(customColumnPitches[cIdx] ?? defaultPitch);
                 return (
-                  <TouchableOpacity 
-                    key={`sel-${cIdx}`} 
-                    style={[containerStyles.colIndicator, { marginRight: rightMargin }, isSelected && containerStyles.colIndicatorSelected]} 
+                  <TouchableOpacity
+                    key={`sel-${cIdx}`}
+                    style={[containerStyles.colIndicator, { marginLeft: leftMargin }, isSelected && containerStyles.colIndicatorSelected]}
                     onPress={() => handleColumnIndicatorPress(cIdx)}
                   >
                     <Text style={[containerStyles.indicatorText, isSelected && containerStyles.indicatorTextSelected]}>C{cIdx + 1}</Text>
@@ -290,16 +433,22 @@ export function ManualSpacingContainer({ initialX, initialY }: { initialX: numbe
           </View>
         )}
 
-        {/* Fixed-position asset grid */}
+        {/* Fixed-position LOPA seat grid */}
         <View style={containerStyles.contentGrid}>
           {Array.from({ length: ROW_COUNT }).map((_, rIdx) => (
             <View key={`row-${rIdx}`} style={containerStyles.rowWrapper}>
               {Array.from({ length: totalCols }).map((_, cIdx) => {
-                const key = `${rIdx}-${cIdx}`, isDeleted = toggledSlots[key];
-                const rightMargin = customColumnGaps[cIdx] ?? defaultGap;
+                const key = `${rIdx}-${cIdx}`;
+                const isDeleted = toggledSlots[key];
+                const leftMargin = cIdx === 0 ? 0 : getVisualGap(customColumnPitches[cIdx] ?? defaultPitch);
                 return (
-                  <TouchableOpacity key={key} activeOpacity={0.7} style={[containerStyles.assetSlot, { marginRight: rightMargin }, isDeleted && containerStyles.assetSlotEmpty]} onPress={() => setToggledSlots(p => ({ ...p, [key]: !p[key] }))}>
-                    {isDeleted ? <Text style={containerStyles.addText}>+</Text> : <Text style={containerStyles.assetText}>📦</Text>}
+                  <TouchableOpacity
+                    key={key}
+                    activeOpacity={0.7}
+                    style={[containerStyles.assetSlot, { marginLeft: leftMargin }, isDeleted && containerStyles.assetSlotEmpty]}
+                    onPress={() => setToggledSlots(p => ({ ...p, [key]: !p[key] }))}
+                  >
+                    {isDeleted ? <Text style={containerStyles.addText}>+</Text> : <EconomySeatIcon />}
                   </TouchableOpacity>
                 );
               })}
@@ -307,21 +456,23 @@ export function ManualSpacingContainer({ initialX, initialY }: { initialX: numbe
           ))}
         </View>
 
-        {/* Thin right resize handle with wider invisible grab target & ew-resize cursor */}
-        <GestureDetector gesture={resizeGesture}>
-          <View
-            style={containerStyles.resizeHitArea}
-            onPointerEnter={() => setIsHandleHovered(true)}
-            onPointerLeave={() => setIsHandleHovered(false)}
-          >
+        {/* Right resize handle: appears only on hover */}
+        {showControls && (
+          <GestureDetector gesture={resizeGesture}>
             <View
-              style={[
-                containerStyles.resizeHandleBar,
-                (isHandleHovered || isResizing) && containerStyles.resizeHandleBarActive,
-              ]}
-            />
-          </View>
-        </GestureDetector>
+              style={containerStyles.resizeHitArea}
+              onPointerEnter={() => setIsHandleHovered(true)}
+              onPointerLeave={() => setIsHandleHovered(false)}
+            >
+              <View
+                style={[
+                  containerStyles.resizeHandleBar,
+                  (isHandleHovered || isResizing) && containerStyles.resizeHandleBarActive,
+                ]}
+              />
+            </View>
+          </GestureDetector>
+        )}
       </Animated.View>
     </View>
   );
@@ -339,16 +490,16 @@ export default function CanvasScreen() {
 }
 
 const containerStyles = StyleSheet.create({
-  boxContainer: { 
-    position: 'absolute', 
-    backgroundColor: '#ffffff', 
-    borderRadius: 12, 
-    borderWidth: 1, 
-    borderColor: '#e2e8f0', 
-    shadowColor: '#000', 
-    shadowOpacity: 0.15, 
-    shadowRadius: 8, 
-    elevation: 5 
+  boxContainer: {
+    position: 'absolute',
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: BORDER_WIDTH,
+    borderColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 5,
   },
   boxContainerExpanded: {
     borderTopLeftRadius: 0,
@@ -358,45 +509,66 @@ const containerStyles = StyleSheet.create({
   topExtension: {
     position: 'absolute',
     top: -EXTRA_TOP_HEIGHT,
-    left: -1,
-    right: -1,
+    left: -BORDER_WIDTH,
+    right: -BORDER_WIDTH,
     height: EXTRA_TOP_HEIGHT,
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
-    borderWidth: 1,
+    borderWidth: BORDER_WIDTH,
     borderBottomWidth: 0,
     borderColor: '#e2e8f0',
     overflow: 'hidden',
   },
-  dragHeader: { 
-    height: HEADER_HEIGHT, 
-    backgroundColor: '#6366f1', 
-    alignItems: 'center', 
+  dragHeader: {
+    height: HEADER_HEIGHT,
+    backgroundColor: '#6366f1',
+    alignItems: 'center',
     justifyContent: 'center',
     ...Platform.select({ web: { cursor: 'grab' as any } }),
   },
   headerText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
-  indicatorRow: { 
-    flexDirection: 'row', 
-    paddingHorizontal: PADDING_SIZE, 
-    paddingTop: PADDING_SIZE 
+  indicatorRow: {
+    flexDirection: 'row',
+    paddingHorizontal: PADDING_SIZE,
+    paddingTop: PADDING_SIZE,
   },
-  contentGrid: { 
-    padding: PADDING_SIZE, 
-    flexDirection: 'column', 
-    gap: 8, 
-    overflow: 'hidden', 
-    borderRadius: 11 
+  contentGrid: {
+    padding: PADDING_SIZE,
+    flexDirection: 'column',
+    gap: 2,
+    overflow: 'hidden',
+    borderRadius: 11,
   },
   rowWrapper: { flexDirection: 'row' },
-  colIndicator: { width: ASSET_SIZE, height: INDICATOR_HEIGHT, backgroundColor: '#f1f5f9', borderRadius: 4, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#cbd5e1' },
+  colIndicator: {
+    width: SEAT_WIDTH,
+    height: INDICATOR_HEIGHT,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
   colIndicatorSelected: { backgroundColor: '#6366f1', borderColor: '#4f46e5' },
   indicatorText: { fontSize: 10, fontWeight: 'bold', color: '#64748b' },
   indicatorTextSelected: { color: '#fff' },
-  assetSlot: { width: ASSET_SIZE, height: ASSET_SIZE, backgroundColor: '#e0e7ff', borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#818cf8' },
-  assetSlotEmpty: { backgroundColor: '#f1f5f9', borderColor: '#cbd5e1', borderStyle: 'dashed' },
-  assetText: { fontSize: 18 },
+  assetSlot: {
+    width: SEAT_WIDTH,
+    height: SEAT_HEIGHT,
+    backgroundColor: 'transparent',
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 0,
+  },
+  assetSlotEmpty: {
+    backgroundColor: '#f1f5f9',
+    borderColor: '#cbd5e1',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+  },
   addText: { fontSize: 18, color: '#94a3b8', fontWeight: '600' },
   resizeHitArea: {
     position: 'absolute',
@@ -425,5 +597,5 @@ const containerStyles = StyleSheet.create({
 const screenStyles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#5d5d64' },
   canvas: { flex: 1, position: 'relative' },
-  gridBackground: { backgroundColor: '#f4f4f6', opacity: 0.3 }
+  gridBackground: { backgroundColor: '#f4f4f6', opacity: 0.3 },
 });
