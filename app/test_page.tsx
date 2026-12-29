@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, TextInput, TouchableOpacity } from 'react-native';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
-import Animated, { useSharedValue, useAnimatedStyle, withSpring, runOnJS } from 'react-native-reanimated';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  useAnimatedReaction,
+  withSpring,
+  runOnJS,
+} from 'react-native-reanimated';
 
 // ==========================================
 // 1. TYPES & BATCH SPACING EDITOR COMPONENT
@@ -79,6 +85,7 @@ const editorStyles = StyleSheet.create({
   infoRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 10, borderTopWidth: 1, borderTopColor: '#334155', paddingTop: 8, width: '100%' },
   infoText: { color: '#94a3b8', fontSize: 11, fontWeight: '600' }
 });
+
 // ==========================================
 // 2. WORKSPACE ENGINE & ENTRY CANVAS SCREEN
 // ==========================================
@@ -105,6 +112,16 @@ export function ManualSpacingContainer({ initialX, initialY }: { initialX: numbe
 
   const snapToGrid = (val: number) => { 'worklet'; return Math.round(val / GRID_SIZE) * GRID_SIZE; };
 
+  // Sync shared width to React state immediately on every frame change
+  useAnimatedReaction(
+    () => width.value,
+    (latestWidth, previousWidth) => {
+      if (latestWidth !== previousWidth) {
+        runOnJS(setCurrentWidth)(latestWidth);
+      }
+    }
+  );
+
   const dragGesture = Gesture.Pan()
     .onStart(() => { contextX.value = translateX.value; contextY.value = translateY.value; })
     .onUpdate((e) => { translateX.value = contextX.value + e.translationX; translateY.value = contextY.value + e.translationY; })
@@ -113,7 +130,7 @@ export function ManualSpacingContainer({ initialX, initialY }: { initialX: numbe
   const resizeGesture = Gesture.Pan()
     .onStart(() => { contextW.value = width.value; })
     .onUpdate((e) => { width.value = Math.max(160, contextW.value + e.translationX); })
-    .onEnd(() => { width.value = withSpring(snapToGrid(width.value), {}, () => { runOnJS(setCurrentWidth)(width.value); }); });
+    .onEnd(() => { width.value = withSpring(snapToGrid(width.value)); });
 
   const containerStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }, { translateY: translateY.value }],
@@ -222,7 +239,7 @@ export default function CanvasScreen() {
 }
 
 const containerStyles = StyleSheet.create({
-  boxContainer: { position: 'absolute', backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', paddingBottom: PADDING_SIZE, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, elevation: 5 },
+  boxContainer: { position: 'absolute', overflow: 'hidden', backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', paddingBottom: PADDING_SIZE, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, elevation: 5 },
   dragHeader: { height: HEADER_HEIGHT, backgroundColor: '#6366f1', borderTopLeftRadius: 11, borderTopRightRadius: 11, alignItems: 'center', justifyContent: 'center' },
   headerText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
   contentGrid: { padding: PADDING_SIZE, flexDirection: 'column', gap: 8 },
