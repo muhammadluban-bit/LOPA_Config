@@ -43,7 +43,10 @@ interface LopaCanvasProps {
     selectedCols: number[],
     customColumnPitchesPx: Record<number, number>
   ) => void;
-  onSeatBlockRef?: (squareId: string, ref: ManualSpacingContainerHandle | null) => void;
+  onSeatBlockRef?: (
+    squareId: string,
+    ref: ManualSpacingContainerHandle | null
+  ) => void;
 }
 
 export default function LopaCanvas({
@@ -67,6 +70,46 @@ export default function LopaCanvas({
 }: LopaCanvasProps) {
   const { canvasWidth, canvasHeight, zones } = aircraft;
   const visualCanvasHeight = canvasHeight * yScale;
+
+  // Precompute continuous left-to-right row numbering offset & zone rowPrefix per seat block
+  const seatMetaById = React.useMemo(() => {
+    const meta: Record<string, { colOffset: number; rowPrefix: string }> = {};
+    const zonesById: Record<string, (typeof zones)[number]> = {};
+    zones.forEach((z) => {
+      zonesById[z.id] = z;
+    });
+
+    const seatBlocksByZone: Record<string, PlacedItem[]> = {};
+    squares.forEach((sq) => {
+      if (sq.typeConfig.seatConfig && sq.parentRectId) {
+        if (!seatBlocksByZone[sq.parentRectId]) {
+          seatBlocksByZone[sq.parentRectId] = [];
+        }
+        seatBlocksByZone[sq.parentRectId].push(sq);
+      }
+    });
+
+    Object.entries(seatBlocksByZone).forEach(([zoneId, zoneBlocks]) => {
+      const sortedLeftToRight = [...zoneBlocks].sort(
+        (a, b) => a.xPos - b.xPos
+      );
+      const prefix = zonesById[zoneId]?.rowPrefix ?? 'C';
+      let runningCols = 0;
+
+      sortedLeftToRight.forEach((block) => {
+        meta[block.id] = {
+          colOffset: runningCols,
+          rowPrefix: prefix,
+        };
+        runningCols +=
+          block.seatGridState?.cols ??
+          block.typeConfig.seatConfig?.initialCols ??
+          1;
+      });
+    });
+
+    return meta;
+  }, [squares, zones]);
 
   return (
     <View
@@ -143,7 +186,7 @@ export default function LopaCanvas({
         </View>
       )}
 
-      {/* Placed Interactive Squares & Economy Seat Containers (Topmost Layer) */}
+      {/* Placed Interactive Squares & Seat Containers (Topmost Layer) */}
       {squares.map((square) =>
         square.typeConfig.seatConfig ? (
           <ManualSpacingContainer
@@ -158,6 +201,8 @@ export default function LopaCanvas({
             yScale={yScale}
             isMobile={isMobile}
             disabled={isHandToolActive}
+            rowPrefix={seatMetaById[square.id]?.rowPrefix ?? 'C'}
+            colOffset={seatMetaById[square.id]?.colOffset ?? 0}
             onDragStateChange={onDragStateChange}
             onPlacedInZone={onPlaceInZone}
             onDragMove={onDragMove}

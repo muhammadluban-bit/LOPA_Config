@@ -192,6 +192,8 @@ export interface ManualSpacingContainerProps {
   yScale?: number;
   isMobile?: boolean;
   disabled?: boolean;
+  rowPrefix?: string;
+  colOffset?: number;
   onDragStateChange?: (allowedZoneIds: string[] | null, color?: string) => void;
   onPlacedInZone: (squareId: string, rectId: string, finalX: number, finalY: number) => void;
   onDragMove?: (squareId: string, x: number, y: number) => void;
@@ -226,6 +228,8 @@ export const ManualSpacingContainer = forwardRef<
     yScale = Y_SCALE_FACTOR,
     isMobile = false,
     disabled = false,
+    rowPrefix = 'C',
+    colOffset = 0,
     onDragStateChange,
     onPlacedInZone,
     onDragMove,
@@ -816,7 +820,7 @@ export const ManualSpacingContainer = forwardRef<
                       isSelected && containerStyles.indicatorTextSelected,
                     ]}
                   >
-                    C{cIdx + 1}
+                    {`${rowPrefix}${colOffset + cIdx + 1}`}
                   </Text>
                 </TouchableOpacity>
               );

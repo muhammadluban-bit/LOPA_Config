@@ -57,7 +57,7 @@ export default function New() {
     null
   );
 
-  // Batch pitch editor state for whichever Economy seat block has selected columns
+  // Batch pitch editor state for whichever seat block has selected columns
   const seatBlockRefs = useRef<
     Record<string, ManualSpacingContainerHandle | null>
   >({});
@@ -96,13 +96,45 @@ export default function New() {
     []
   );
 
+  // Derive continuous row labels & class default pitch for the active seat block
+  const activeSeatMeta = useMemo(() => {
+    if (!activeSeatEditor) return null;
+    const target = squares.find((sq) => sq.id === activeSeatEditor.squareId);
+    if (!target) return null;
+
+    const zone = activeAircraft.zones.find((z) => z.id === target.parentRectId);
+    const rowPrefix = zone?.rowPrefix ?? 'C';
+    const defaultPitch =
+      target.typeConfig.seatConfig?.defaultPitch ?? DEFAULT_PITCH;
+
+    const leftSiblings = squares.filter(
+      (sq) =>
+        sq.id !== target.id &&
+        sq.typeConfig.seatConfig &&
+        sq.parentRectId === target.parentRectId &&
+        sq.xPos < target.xPos
+    );
+
+    const colOffset = leftSiblings.reduce(
+      (sum, sq) =>
+        sum +
+        (sq.seatGridState?.cols ??
+          sq.typeConfig.seatConfig?.initialCols ??
+          1),
+      0
+    );
+
+    return { rowPrefix, colOffset, defaultPitch };
+  }, [activeSeatEditor, squares, activeAircraft.zones]);
+
   const handleApplyPitch = () => {
     if (!activeSeatEditor) return;
+    const basePitch = activeSeatMeta?.defaultPitch ?? DEFAULT_PITCH;
     const parsedIn = Number(tempPitchInput);
     const pitchToApply =
       !Number.isNaN(parsedIn) && tempPitchInput.trim() !== ''
         ? parsedIn
-        : DEFAULT_PITCH / PX_PER_INCH;
+        : basePitch / PX_PER_INCH;
     seatBlockRefs.current[activeSeatEditor.squareId]?.applyPitchInches(
       pitchToApply
     );
@@ -251,7 +283,12 @@ export default function New() {
               <Text style={localStyles.pitchEditorTitle}>
                 Selected:{' '}
                 {activeSeatEditor.selectedCols
-                  .map((idx) => `C${idx + 1}`)
+                  .map(
+                    (idx) =>
+                      `${activeSeatMeta?.rowPrefix ?? 'C'}${
+                        (activeSeatMeta?.colOffset ?? 0) + idx + 1
+                      }`
+                  )
                   .join(', ')}
               </Text>
               <View style={localStyles.pitchEditorRow}>
@@ -288,16 +325,20 @@ export default function New() {
 
               <View style={localStyles.pitchInfoRow}>
                 {activeSeatEditor.selectedCols.map((idx) => {
+                  const basePitch =
+                    activeSeatMeta?.defaultPitch ?? DEFAULT_PITCH;
                   const currentPitchPx =
-                    activeSeatEditor.customColumnPitchesPx[idx] ??
-                    DEFAULT_PITCH;
+                    activeSeatEditor.customColumnPitchesPx[idx] ?? basePitch;
                   const currentPitchIn =
                     Math.round((currentPitchPx / PX_PER_INCH) * 10) / 10;
+                  const label = `${activeSeatMeta?.rowPrefix ?? 'C'}${
+                    (activeSeatMeta?.colOffset ?? 0) + idx + 1
+                  }`;
                   return (
                     <Text
                       key={`pitch-info-${idx}`}
                       style={localStyles.pitchInfoText}>
-                      C{idx + 1}:{' '}
+                      {label}:{' '}
                       <Text style={{ color: '#38bdf8' }}>{currentPitchIn}"</Text>
                     </Text>
                   );

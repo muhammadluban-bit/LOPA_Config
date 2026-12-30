@@ -33,6 +33,7 @@ export interface ZoneRect {
   left: number;
   width: number;
   height: number;
+  rowPrefix?: string;
 }
 
 export interface SeatGridState {
