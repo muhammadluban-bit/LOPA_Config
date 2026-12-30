@@ -15,8 +15,10 @@ import { Inch, toVisualY } from '../utils/layoutMath'; // Adjust path if needed
 // ==========================================
 const PX_PER_INCH = Inch(1);             // 2px per inch
 const GRID_SIZE = Inch(1);               // 1-inch STA snap grid (2px)
-const SEAT_WIDTH = Inch(21);             // 18" physical seat depth = 36px
-const SEAT_HEIGHT = toVisualY(Inch(21)); // 18" seat pan width = 36px
+const SEAT_WIDTH = Inch(18);             // 18" physical seat depth = 36px
+const SEAT_HEIGHT = toVisualY(Inch(18)); // 18" seat pan width = 36px
+const ROW_GAP = 2;                       // Vertical gap between rows
+const ROW_STEP = SEAT_HEIGHT + ROW_GAP;  // Height delta per added/removed row
 const DEFAULT_PITCH = Inch(28);          // Standard 28" economy pitch = 56px
 const HEADER_HEIGHT = 30;
 const INDICATOR_HEIGHT = 20;
@@ -26,6 +28,8 @@ const EXTRA_TOP_HEIGHT = HEADER_HEIGHT + PADDING_SIZE + INDICATOR_HEIGHT;
 
 const INITIAL_COLS = 8;
 const INITIAL_PITCHES_PX: Record<number, number> = {}; // Empty so all columns default to 28" (56px)
+
+type ResizeEdge = 'left' | 'right' | 'top' | 'bottom' | null;
 
 // Converts front-to-front pitch (in px) into clear legroom gap between adjacent seats
 function getVisualGap(pitchPx: number) {
@@ -176,7 +180,7 @@ export interface ManualSpacingContainerProps {
   initialCols?: number;
   rowCount?: number;
   defaultPitchPx?: number;
-  onLayoutUpdate?: (bounds: { x: number; y: number; width: number; height: number; cols: number }) => void;
+  onLayoutUpdate?: (bounds: { x: number; y: number; width: number; height: number; cols: number; rows: number }) => void;
 }
 
 function computeExactBoxWidth(colCount: number, pitchesPxMap: Record<number, number>, fallbackPitchPx: number) {
@@ -213,7 +217,7 @@ export function ManualSpacingContainer({
   initialX,
   initialY,
   initialCols = INITIAL_COLS,
-  rowCount = 3,
+  rowCount: initialRowCount = 3,
   defaultPitchPx = DEFAULT_PITCH,
   onLayoutUpdate,
 }: ManualSpacingContainerProps) {
@@ -225,16 +229,18 @@ export function ManualSpacingContainer({
   const contextY = useSharedValue(0);
   const width = useSharedValue(startingWidth);
   const contextW = useSharedValue(0);
+  const contextRows = useSharedValue(initialRowCount);
 
   const [currentWidth, setCurrentWidth] = useState(startingWidth);
+  const [rowCount, setRowCount] = useState(initialRowCount);
   const [toggledSlots, setToggledSlots] = useState<Record<string, boolean>>({});
   const [customColumnPitchesPx, setCustomColumnPitchesPx] = useState<Record<number, number>>(INITIAL_PITCHES_PX);
   const [selectedCols, setSelectedCols] = useState<number[]>([]);
   const [tempPitchValue, setTempPitchValue] = useState<string>('');
   const [isHovered, setIsHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [isResizing, setIsResizing] = useState(false);
-  const [isHandleHovered, setIsHandleHovered] = useState(false);
+  const [activeResizeEdge, setActiveResizeEdge] = useState<ResizeEdge>(null);
+  const [hoveredEdge, setHoveredEdge] = useState<ResizeEdge>(null);
 
   const snapToGrid = (val: number) => {
     'worklet';
@@ -251,7 +257,7 @@ export function ManualSpacingContainer({
   );
 
   const totalCols = getColumnCountForWidth(currentWidth, customColumnPitchesPx, defaultPitchPx);
-  const exactHeight = rowCount * SEAT_HEIGHT + Math.max(0, rowCount - 1) * 2 + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
+  const exactHeight = rowCount * SEAT_HEIGHT + Math.max(0, rowCount - 1) * ROW_GAP + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
 
   useEffect(() => {
     onLayoutUpdate?.({
@@ -260,9 +266,11 @@ export function ManualSpacingContainer({
       width: currentWidth,
       height: exactHeight,
       cols: totalCols,
+      rows: rowCount,
     });
-  }, [currentWidth, exactHeight, totalCols]);
+  }, [currentWidth, exactHeight, totalCols, rowCount]);
 
+  // 1. Move whole seat block via top header bar
   const dragGesture = Gesture.Pan()
     .onStart(() => {
       contextX.value = translateX.value;
@@ -279,10 +287,11 @@ export function ManualSpacingContainer({
       runOnJS(setIsDragging)(false);
     });
 
-  const resizeGesture = Gesture.Pan()
+  // 2. Right Edge Resize (anchors left edge)
+  const resizeRightGesture = Gesture.Pan()
     .onStart(() => {
       contextW.value = width.value;
-      runOnJS(setIsResizing)(true);
+      runOnJS(setActiveResizeEdge)('right');
     })
     .onUpdate((e) => {
       const minW = SEAT_WIDTH + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
@@ -292,7 +301,63 @@ export function ManualSpacingContainer({
       const colsAtRelease = getColumnCountForWidth(width.value, customColumnPitchesPx, defaultPitchPx);
       const tightWidth = computeExactBoxWidth(colsAtRelease, customColumnPitchesPx, defaultPitchPx);
       width.value = tightWidth;
-      runOnJS(setIsResizing)(false);
+      runOnJS(setActiveResizeEdge)(null);
+    });
+
+  // 3. Left Edge Resize (anchors right edge)
+  const resizeLeftGesture = Gesture.Pan()
+    .onStart(() => {
+      contextW.value = width.value;
+      contextX.value = translateX.value;
+      runOnJS(setActiveResizeEdge)('left');
+    })
+    .onUpdate((e) => {
+      const minW = SEAT_WIDTH + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
+      const rightEdge = contextX.value + contextW.value;
+      const nextWidth = Math.max(minW, contextW.value - e.translationX);
+      width.value = nextWidth;
+      translateX.value = rightEdge - nextWidth;
+    })
+    .onEnd(() => {
+      const rightEdge = contextX.value + contextW.value;
+      const colsAtRelease = getColumnCountForWidth(width.value, customColumnPitchesPx, defaultPitchPx);
+      const tightWidth = computeExactBoxWidth(colsAtRelease, customColumnPitchesPx, defaultPitchPx);
+      width.value = tightWidth;
+      translateX.value = rightEdge - tightWidth;
+      runOnJS(setActiveResizeEdge)(null);
+    });
+
+  // 4. Bottom Edge Resize (adds/removes seat rows downward)
+  const resizeBottomGesture = Gesture.Pan()
+    .onStart(() => {
+      contextRows.value = rowCount;
+      runOnJS(setActiveResizeEdge)('bottom');
+    })
+    .onUpdate((e) => {
+      const deltaRows = Math.round(e.translationY / ROW_STEP);
+      const nextRows = Math.max(1, contextRows.value + deltaRows);
+      runOnJS(setRowCount)(nextRows);
+    })
+    .onEnd(() => {
+      runOnJS(setActiveResizeEdge)(null);
+    });
+
+  // 5. Top Edge Resize (adds/removes seat rows upward while keeping bottom edge anchored)
+  const resizeTopGesture = Gesture.Pan()
+    .onStart(() => {
+      contextRows.value = rowCount;
+      contextY.value = translateY.value;
+      runOnJS(setActiveResizeEdge)('top');
+    })
+    .onUpdate((e) => {
+      const deltaRows = Math.round(-e.translationY / ROW_STEP);
+      const nextRows = Math.max(1, contextRows.value + deltaRows);
+      const actualAddedRows = nextRows - contextRows.value;
+      translateY.value = contextY.value - actualAddedRows * ROW_STEP;
+      runOnJS(setRowCount)(nextRows);
+    })
+    .onEnd(() => {
+      runOnJS(setActiveResizeEdge)(null);
     });
 
   const containerStyle = useAnimatedStyle(() => ({
@@ -300,7 +365,7 @@ export function ManualSpacingContainer({
     width: width.value,
   }));
 
-  const showControls = isHovered || isDragging || isResizing || selectedCols.length > 0;
+  const showControls = isHovered || isDragging || activeResizeEdge !== null || selectedCols.length > 0;
 
   const isColumnFullyDeleted = (colIdx: number, slotsMap: Record<string, boolean>) => {
     for (let rIdx = 0; rIdx < rowCount; rIdx++) {
@@ -420,6 +485,22 @@ export function ManualSpacingContainer({
               </View>
             </GestureDetector>
 
+            {/* Top Edge Resize Handle (sits on top border above the blue drag bar) */}
+            <GestureDetector gesture={resizeTopGesture}>
+              <View
+                style={containerStyles.resizeHitTop}
+                onPointerEnter={() => setHoveredEdge('top')}
+                onPointerLeave={() => setHoveredEdge(null)}
+              >
+                <View
+                  style={[
+                    containerStyles.resizeHandleBarHorizontal,
+                    (hoveredEdge === 'top' || activeResizeEdge === 'top') && containerStyles.resizeHandleBarHorizontalActive,
+                  ]}
+                />
+              </View>
+            </GestureDetector>
+
             <View style={containerStyles.indicatorRow}>
               {Array.from({ length: totalCols }).map((_, cIdx) => {
                 const isSelected = selectedCols.includes(cIdx);
@@ -460,21 +541,54 @@ export function ManualSpacingContainer({
           ))}
         </View>
 
+        {/* Left, Right & Bottom Resize Handles: appear only on hover */}
         {showControls && (
-          <GestureDetector gesture={resizeGesture}>
-            <View
-              style={containerStyles.resizeHitArea}
-              onPointerEnter={() => setIsHandleHovered(true)}
-              onPointerLeave={() => setIsHandleHovered(false)}
-            >
+          <>
+            <GestureDetector gesture={resizeLeftGesture}>
               <View
-                style={[
-                  containerStyles.resizeHandleBar,
-                  (isHandleHovered || isResizing) && containerStyles.resizeHandleBarActive,
-                ]}
-              />
-            </View>
-          </GestureDetector>
+                style={containerStyles.resizeHitLeft}
+                onPointerEnter={() => setHoveredEdge('left')}
+                onPointerLeave={() => setHoveredEdge(null)}
+              >
+                <View
+                  style={[
+                    containerStyles.resizeHandleBarVertical,
+                    (hoveredEdge === 'left' || activeResizeEdge === 'left') && containerStyles.resizeHandleBarVerticalActive,
+                  ]}
+                />
+              </View>
+            </GestureDetector>
+
+            <GestureDetector gesture={resizeRightGesture}>
+              <View
+                style={containerStyles.resizeHitRight}
+                onPointerEnter={() => setHoveredEdge('right')}
+                onPointerLeave={() => setHoveredEdge(null)}
+              >
+                <View
+                  style={[
+                    containerStyles.resizeHandleBarVertical,
+                    (hoveredEdge === 'right' || activeResizeEdge === 'right') && containerStyles.resizeHandleBarVerticalActive,
+                  ]}
+                />
+              </View>
+            </GestureDetector>
+
+            <GestureDetector gesture={resizeBottomGesture}>
+              <View
+                style={containerStyles.resizeHitBottom}
+                onPointerEnter={() => setHoveredEdge('bottom')}
+                onPointerLeave={() => setHoveredEdge(null)}
+              >
+                <View
+                  style={[
+                    containerStyles.resizeHandleBarHorizontal,
+                    (hoveredEdge === 'bottom' || activeResizeEdge === 'bottom') && containerStyles.resizeHandleBarHorizontalActive,
+                  ]}
+                />
+              </View>
+            </GestureDetector>
+          </>
         )}
       </Animated.View>
     </View>
@@ -539,7 +653,7 @@ const containerStyles = StyleSheet.create({
   contentGrid: {
     padding: PADDING_SIZE,
     flexDirection: 'column',
-    gap: 2,
+    gap: ROW_GAP,
     overflow: 'hidden',
     borderRadius: 11,
   },
@@ -573,7 +687,20 @@ const containerStyles = StyleSheet.create({
     borderStyle: 'dashed',
   },
   addText: { fontSize: 18, color: '#94a3b8', fontWeight: '600' },
-  resizeHitArea: {
+
+  // Vertical Left & Right Resize Handles
+  resizeHitLeft: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+    ...Platform.select({ web: { cursor: 'ew-resize' as any } }),
+  },
+  resizeHitRight: {
     position: 'absolute',
     right: 0,
     top: 0,
@@ -581,19 +708,57 @@ const containerStyles = StyleSheet.create({
     width: 10,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 10,
     ...Platform.select({ web: { cursor: 'ew-resize' as any } }),
   },
-  resizeHandleBar: {
+  resizeHandleBarVertical: {
     width: 4,
     height: '65%',
     backgroundColor: '#94a3b8',
     borderRadius: 2,
     opacity: 0.7,
   },
-  resizeHandleBarActive: {
+  resizeHandleBarVerticalActive: {
     backgroundColor: '#6366f1',
     opacity: 1,
     width: 5,
+  },
+
+  // Horizontal Top & Bottom Resize Handles
+  resizeHitTop: {
+    position: 'absolute',
+    top: 0,
+    left: 12,
+    right: 12,
+    height: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+    ...Platform.select({ web: { cursor: 'ns-resize' as any } }),
+  },
+  resizeHitBottom: {
+    position: 'absolute',
+    bottom: 0,
+    left: 12,
+    right: 12,
+    height: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+    ...Platform.select({ web: { cursor: 'ns-resize' as any } }),
+  },
+  resizeHandleBarHorizontal: {
+    height: 3,
+    width: '35%',
+    maxWidth: 80,
+    backgroundColor: '#cbd5e1',
+    borderRadius: 2,
+    opacity: 0.85,
+  },
+  resizeHandleBarHorizontalActive: {
+    backgroundColor: '#ffffff',
+    opacity: 1,
+    height: 4,
   },
 });
 
