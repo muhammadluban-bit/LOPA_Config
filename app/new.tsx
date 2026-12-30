@@ -16,6 +16,7 @@ import Grid from '../components/Grid';
 import AircraftSelector from '../components/AircraftSelector';
 import LopaCanvas from '../components/LopaCanvas';
 import DockSpawnerItem, {
+  DockDragGhost,
   GridViewportInfo,
 } from '../components/DockSpawnerItem';
 import {
@@ -56,6 +57,15 @@ export default function New() {
   const [dragHighlightColor, setDragHighlightColor] = useState<string | null>(
     null
   );
+  const [dragGhost, setDragGhost] = useState<DockDragGhost | null>(null);
+  const rootContainerRef = useRef<View>(null);
+  const rootOffsetRef = useRef({ x: 0, y: 0 });
+
+  const measureRootOffset = useCallback(() => {
+    rootContainerRef.current?.measureInWindow((x, y) => {
+      rootOffsetRef.current = { x, y };
+    });
+  }, []);
 
   // Batch pitch editor state for whichever seat block has selected columns
   const seatBlockRefs = useRef<
@@ -257,7 +267,11 @@ export default function New() {
   };
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <View style={stilo.container}>
+      <View
+        ref={rootContainerRef}
+        onLayout={measureRootOffset}
+        style={stilo.container}
+      >
         <View style={stilo.header}>
           <View style={stilo.navLinksContainer}>
             <View style={stilo.logoPlaceholder} />
@@ -276,7 +290,13 @@ export default function New() {
           </View>
         </View>
 
-        <View style={[stilo.box, stilo.box1, { overflow: 'hidden' }]}>
+        <View
+          style={[
+            stilo.box,
+            stilo.box1,
+            { overflow: 'hidden', zIndex: 1, elevation: 1 },
+          ]}
+        >
           {/* Floating Pitch Editor Overlay when seat columns are selected */}
           {activeSeatEditor && activeSeatEditor.selectedCols.length > 0 && (
             <View style={localStyles.pitchEditorOverlay}>
@@ -302,7 +322,8 @@ export default function New() {
                 />
                 <TouchableOpacity
                   style={localStyles.pitchApplyBtn}
-                  onPress={handleApplyPitch}>
+                  onPress={handleApplyPitch}
+                >
                   <Text style={localStyles.buttonText}>Apply to All</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -310,7 +331,8 @@ export default function New() {
                     localStyles.pitchApplyBtn,
                     { backgroundColor: '#64748b' },
                   ]}
-                  onPress={handleClearSeatSelection}>
+                  onPress={handleClearSeatSelection}
+                >
                   <Text style={localStyles.buttonText}>Clear</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -318,7 +340,8 @@ export default function New() {
                     localStyles.pitchApplyBtn,
                     { backgroundColor: '#ef4444' },
                   ]}
-                  onPress={handleDeleteSelectedCols}>
+                  onPress={handleDeleteSelectedCols}
+                >
                   <Text style={localStyles.buttonText}>Delete</Text>
                 </TouchableOpacity>
               </View>
@@ -337,7 +360,8 @@ export default function New() {
                   return (
                     <Text
                       key={`pitch-info-${idx}`}
-                      style={localStyles.pitchInfoText}>
+                      style={localStyles.pitchInfoText}
+                    >
                       {label}:{' '}
                       <Text style={{ color: '#38bdf8' }}>{currentPitchIn}"</Text>
                     </Text>
@@ -353,12 +377,14 @@ export default function New() {
                 stilo.button,
                 isHandToolActive && { backgroundColor: '#083972' },
               ]}
-              onPress={() => setIsHandToolActive(!isHandToolActive)}>
+              onPress={() => setIsHandToolActive(!isHandToolActive)}
+            >
               <Text
                 style={[
                   stilo.buttonText,
                   isHandToolActive && { color: '#fff' },
-                ]}>
+                ]}
+              >
                 {isHandToolActive ? '✋ Panning' : '✋'}
               </Text>
             </Pressable>
@@ -383,7 +409,8 @@ export default function New() {
               scrollPosition.current.y = e.nativeEvent.contentOffset.y;
               measureGridOrigin();
             }}
-            scrollEventThrottle={16}>
+            scrollEventThrottle={16}
+          >
             <ScrollView
               ref={horizontalScrollRef}
               horizontal
@@ -394,7 +421,8 @@ export default function New() {
                 scrollPosition.current.x = e.nativeEvent.contentOffset.x;
                 measureGridOrigin();
               }}
-              scrollEventThrottle={16}>
+              scrollEventThrottle={16}
+            >
               <View
                 {...Platform.select({
                   web: {
@@ -414,7 +442,8 @@ export default function New() {
                       : 'default',
                     userSelect: isHandToolActive ? 'none' : 'auto',
                   } as any,
-                })}>
+                })}
+              >
                 <View
                   ref={gridWrapperRef}
                   onLayout={measureGridOrigin}
@@ -423,7 +452,8 @@ export default function New() {
                     height: canvasHeight,
                     position: 'relative',
                     overflow: 'visible',
-                  }}>
+                  }}
+                >
                   <Grid
                     isMobile={isMobile}
                     rulerHeight={RULER_HEIGHT}
@@ -456,51 +486,98 @@ export default function New() {
           </ScrollView>
         </View>
 
+        {/* Bottom Tray: Full vertical scroll moves dock tiles out of view */}
         <View
           style={[stilo.box, stilo.box2, localStyles.controlTray]}
-          onTouchStart={measureGridOrigin}
-          {...Platform.select({ web: { onPointerDown: measureGridOrigin } })}>
-          <AircraftSelector
-            options={AIRCRAFT_LIST}
-            selectedId={activeAircraft.id}
-            onSelect={(id) => {
-              setActiveSeatEditor(null);
-              selectAircraft(id);
-            }}
-          />
+          onTouchStart={() => {
+            measureGridOrigin();
+            measureRootOffset();
+          }}
+          {...Platform.select({
+            web: {
+              onPointerDown: () => {
+                measureGridOrigin();
+                measureRootOffset();
+              },
+            },
+          })}
+        >
+          <ScrollView
+            style={localStyles.trayScroll}
+            contentContainerStyle={localStyles.trayScrollContent}
+            showsVerticalScrollIndicator={true}
+          >
+            <AircraftSelector
+              options={AIRCRAFT_LIST}
+              selectedId={activeAircraft.id}
+              onSelect={(id) => {
+                setActiveSeatEditor(null);
+                selectAircraft(id);
+              }}
+            />
 
-          <View style={localStyles.selectorContainer}>
-            {activeAircraft.catalog.map((cat, idx) => (
-              <TouchableOpacity
-                key={cat.category}
-                style={[
-                  localStyles.selectorButton,
-                  { backgroundColor: cat.color },
-                  activeCategoryIdx === idx && localStyles.activeButton,
-                ]}
-                onPress={() => setActiveCategoryIdx(idx)}>
-                <Text style={localStyles.buttonText}>{cat.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+            <View style={localStyles.selectorContainer}>
+              {activeAircraft.catalog.map((cat, idx) => (
+                <TouchableOpacity
+                  key={cat.category}
+                  style={[
+                    localStyles.selectorButton,
+                    { backgroundColor: cat.color },
+                    activeCategoryIdx === idx && localStyles.activeButton,
+                  ]}
+                  onPress={() => setActiveCategoryIdx(idx)}
+                >
+                  <Text style={localStyles.buttonText}>{cat.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
-          <View style={localStyles.dockRow}>
-            {activeCategory.subTypes.map((sub) => (
-              <DockSpawnerItem
-                key={`${activeAircraft.id}-${sub.id}`}
-                subType={sub}
-                category={activeCategory}
-                zones={activeAircraft.zones}
-                allItems={squares}
-                getViewportInfo={getViewportInfo}
-                onDragStateChange={handleDragStateChange}
-                onDropInZone={spawnPlacedItem}
-              />
-            ))}
-          </View>
+            <View style={localStyles.dockRow}>
+              {activeCategory.subTypes.map((sub) => (
+                <DockSpawnerItem
+                  key={`${activeAircraft.id}-${sub.id}`}
+                  subType={sub}
+                  category={activeCategory}
+                  zones={activeAircraft.zones}
+                  allItems={squares}
+                  getViewportInfo={getViewportInfo}
+                  onDragStateChange={handleDragStateChange}
+                  onDragGhostUpdate={setDragGhost}
+                  onDropInZone={spawnPlacedItem}
+                />
+              ))}
+            </View>
 
-          <PlacedItemsTable items={squares} zones={activeAircraft.zones} />
+            <PlacedItemsTable items={squares} zones={activeAircraft.zones} />
+          </ScrollView>
         </View>
+
+        {/* Topmost Root Drag Ghost Overlay: floats unclipped above both box1 & box2 */}
+        {dragGhost && (
+          <View
+            pointerEvents="none"
+            style={[
+              localStyles.rootDragGhost,
+              {
+                width: dragGhost.subType.width * zoom,
+                height: dragGhost.subType.height * zoom * Y_SCALE_FACTOR,
+                backgroundColor: dragGhost.color,
+                left:
+                  dragGhost.absX -
+                  rootOffsetRef.current.x -
+                  (dragGhost.subType.width * zoom) / 2,
+                top:
+                  dragGhost.absY -
+                  rootOffsetRef.current.y -
+                  (dragGhost.subType.height * zoom * Y_SCALE_FACTOR) / 2,
+              },
+            ]}
+          >
+            <Text style={localStyles.buttonText}>
+              {dragGhost.subType.label}
+            </Text>
+          </View>
+        )}
       </View>
     </GestureHandlerRootView>
   );
@@ -508,10 +585,19 @@ export default function New() {
 
 const localStyles = StyleSheet.create({
   controlTray: {
-    justifyContent: 'flex-start',
+    flex: 1,
+    minHeight: 0,
+    zIndex: 10,
+    elevation: 10,
+    overflow: 'hidden',
+  },
+  trayScroll: {
+    flex: 1,
+    width: '100%',
+  },
+  trayScrollContent: {
     alignItems: 'center',
-    zIndex: 50,
-    overflow: 'visible',
+    paddingBottom: 240,
   },
   selectorContainer: {
     flexDirection: 'row',
@@ -541,7 +627,19 @@ const localStyles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     marginTop: 14,
-    zIndex: 100,
+  },
+  rootDragGhost: {
+    position: 'absolute',
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 99999,
+    elevation: 99999,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    opacity: 0.92,
   },
   pitchEditorOverlay: {
     position: 'absolute',

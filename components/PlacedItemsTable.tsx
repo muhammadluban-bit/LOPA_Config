@@ -249,10 +249,14 @@ export default function PlacedItemsTable({
 
 const styles = StyleSheet.create({
   container: {
-    width: '94%',
+    width: '72%',
+    maxWidth: 680,
+    minWidth: 320,
+    alignSelf: 'center',
     marginTop: 14,
-    gap: 12,
+    gap: 14,
   },
+
   sectionBlock: {
     width: '100%',
   },
@@ -265,15 +269,16 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     paddingLeft: 2,
   },
-  tableWrapper: {
+   tableWrapper: {
     width: '100%',
-    maxHeight: 150,
+    maxHeight: 300, // <-- Increase this value (or remove it to show all rows without an inner scrollbar)
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#CBD5E1',
     borderRadius: 6,
     overflow: 'hidden',
   },
+
   bodyScroll: {
     flexGrow: 0,
   },

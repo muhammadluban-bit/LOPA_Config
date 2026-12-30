@@ -30,6 +30,13 @@ export interface GridViewportInfo {
   yScale?: number;
 }
 
+export interface DockDragGhost {
+  subType: ItemSubType;
+  color: string;
+  absX: number;
+  absY: number;
+}
+
 interface DockSpawnerItemProps {
   subType: ItemSubType;
   category: CatalogCategory;
@@ -42,6 +49,8 @@ interface DockSpawnerItemProps {
     allowedZoneIds: string[] | null,
     color?: string
   ) => void;
+
+  onDragGhostUpdate?: (ghost: DockDragGhost | null) => void;
 
   onDropInZone: (
     sub: ItemSubType,
@@ -59,9 +68,9 @@ export default function DockSpawnerItem({
   allItems,
   getViewportInfo,
   onDragStateChange,
+  onDragGhostUpdate,
   onDropInZone,
 }: DockSpawnerItemProps) {
-
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
   const isDragging = useSharedValue(false);
@@ -133,45 +142,56 @@ export default function DockSpawnerItem({
   };
 
   const panGesture = Gesture.Pan()
-
-    .onStart(() => {
+    .onStart((event) => {
       isDragging.value = true;
 
-      // Highlight zones using the dock item's category colour
       if (onDragStateChange) {
         const activeIds =
           subType.allowedZoneIds ?? zones.map((z) => z.id);
+        scheduleOnRN(onDragStateChange, activeIds, category.color);
+      }
 
-        scheduleOnRN(
-          onDragStateChange,
-          activeIds,
-          category.color
-        );
+      if (onDragGhostUpdate) {
+        scheduleOnRN(onDragGhostUpdate, {
+          subType,
+          color: category.color,
+          absX: event.absoluteX,
+          absY: event.absoluteY,
+        });
       }
     })
-
     .onUpdate((event) => {
-      translateX.value = event.translationX;
-      translateY.value = event.translationY;
+      if (onDragGhostUpdate) {
+        scheduleOnRN(onDragGhostUpdate, {
+          subType,
+          color: category.color,
+          absX: event.absoluteX,
+          absY: event.absoluteY,
+        });
+      } else {
+        translateX.value = event.translationX;
+        translateY.value = event.translationY;
+      }
     })
-
     .onEnd((event) => {
       isDragging.value = false;
 
-      scheduleOnRN(
-        resolveDropOnJS,
-        event.absoluteX,
-        event.absoluteY
-      );
+      if (onDragGhostUpdate) {
+        scheduleOnRN(onDragGhostUpdate, null);
+      }
+
+      scheduleOnRN(resolveDropOnJS, event.absoluteX, event.absoluteY);
 
       translateX.value = withSpring(0);
       translateY.value = withSpring(0);
     })
-
     .onFinalize(() => {
       isDragging.value = false;
 
-      // Remove highlighting when dragging finishes
+      if (onDragGhostUpdate) {
+        scheduleOnRN(onDragGhostUpdate, null);
+      }
+
       if (onDragStateChange) {
         scheduleOnRN(onDragStateChange, null);
       }
@@ -182,6 +202,7 @@ export default function DockSpawnerItem({
       { translateX: translateX.value },
       { translateY: translateY.value },
     ],
+    opacity: isDragging.value && onDragGhostUpdate ? 0.35 : 1,
     zIndex: isDragging.value ? 2000 : 1,
   }));
 
