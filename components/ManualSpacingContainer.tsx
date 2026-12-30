@@ -788,11 +788,11 @@ export const ManualSpacingContainer = forwardRef<
     },
   }));
 
+  // Inherits LopaCanvas's 90deg clockwise rotation on mobile automatically
   const rStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: translateX.value },
       { translateY: translateY.value * yScale },
-      ...(isMobile ? [{ rotate: '-90deg' }] : []),
     ],
   }));
 

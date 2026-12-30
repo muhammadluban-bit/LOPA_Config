@@ -377,6 +377,8 @@ export default function New() {
                   placeholder="Pitch (in)"
                   placeholderTextColor="#94a3b8"
                   keyboardType="numeric"
+                  returnKeyType="done"
+                  onSubmitEditing={handleApplyPitch}
                   onChangeText={setTempPitchInput}
                 />
                 <TouchableOpacity
@@ -634,6 +636,7 @@ export default function New() {
                   dragGhost.absY -
                   rootOffsetRef.current.y -
                   (dragGhost.subType.height * zoom * Y_SCALE_FACTOR) / 2,
+                transform: isMobile ? [{ rotate: '90deg' }] : [],
               },
             ]}
           >

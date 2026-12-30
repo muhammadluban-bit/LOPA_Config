@@ -62,7 +62,6 @@ export default function DraggableSquare({
   onDestroy,
   isDockMenuMode = false,
 }: DraggableSquareProps) {
-
   const {
     width: sqWidth,
     height: sqHeight,
@@ -116,7 +115,6 @@ export default function DraggableSquare({
 
   const panGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
-
     .onStart(() => {
       contextX.value = translateX.value;
       contextY.value = translateY.value;
@@ -126,7 +124,6 @@ export default function DraggableSquare({
 
       scheduleOnRN(() => setIsDragging(true));
 
-      // Highlight allowed zones using the dragged item's colour
       if (onDragStateChange) {
         const activeIds =
           item.typeConfig.allowedZoneIds ?? zones.map((z) => z.id);
@@ -142,7 +139,6 @@ export default function DraggableSquare({
         scheduleOnRN(onClearZone, item.id);
       }
     })
-
     .onUpdate((event) => {
       const dx = isMobile
         ? event.translationY / zoom
@@ -162,7 +158,6 @@ export default function DraggableSquare({
         scheduleOnRN(onDragMove, item.id, nextX, nextY);
       }
     })
-
     .onEnd(() => {
       scheduleOnRN(() => setIsDragging(false));
 
@@ -219,7 +214,6 @@ export default function DraggableSquare({
 
         translateX.value = withSpring(resolved.x);
         translateY.value = withSpring(resolved.y);
-
       } else {
         const isInsideRedCanvasX =
           centerX >= 0 && centerX <= canvasWidth;
@@ -242,27 +236,24 @@ export default function DraggableSquare({
 
           translateX.value = withSpring(startPosX.value);
           translateY.value = withSpring(startPosY.value);
-
         } else {
           resetPosition();
         }
       }
     })
-
     .onFinalize(() => {
       scheduleOnRN(() => setIsDragging(false));
 
-      // Clear zone highlighting when dragging finishes
       if (onDragStateChange) {
         scheduleOnRN(onDragStateChange, null);
       }
     });
 
+  // Inherits LopaCanvas's 90deg clockwise rotation on mobile automatically
   const rStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: translateX.value },
       { translateY: translateY.value * yScale },
-      ...(isMobile ? [{ rotate: '-90deg' }] : []),
     ],
   }));
 
