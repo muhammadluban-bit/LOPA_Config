@@ -12,15 +12,14 @@ import { PlacedItem, SeatGridState, ZoneRect } from '../types/lopa';
 import { Inch, resolveZoneDrop, toVisualY, Y_SCALE_FACTOR } from '../utils/layoutMath';
 
 // ==========================================
-// 0. LOPA SCALE CONSTANTS (ALL IN PIXELS VIA Inch())
+// 0. LOPA SCALE CONSTANTS (FALLBACK DEFAULTS)
 // ==========================================
 export const PX_PER_INCH = Inch(1);             // 2px per inch
 const GRID_SIZE = Inch(1);                      // 1-inch STA snap grid (2px)
-export const SEAT_WIDTH = Inch(18);             // 18" physical seat depth = 36px
-export const SEAT_HEIGHT = toVisualY(Inch(18)); // 18" seat pan width = 36px
+export const SEAT_WIDTH = Inch(18);             // Fallback 18" seat depth = 36px
+export const SEAT_HEIGHT = toVisualY(Inch(18)); // Fallback 18" seat width = 36px
 const ROW_GAP = 2;
-const ROW_STEP = SEAT_HEIGHT + ROW_GAP;
-export const DEFAULT_PITCH = Inch(28);          // Standard 28" economy pitch = 56px
+export const DEFAULT_PITCH = Inch(28);          // Fallback 28" pitch = 56px
 const HEADER_HEIGHT = 30;
 const INDICATOR_HEIGHT = 20;
 const PADDING_SIZE = 1;                         // 1px edge-to-seat tolerance
@@ -29,32 +28,36 @@ const EXTRA_TOP_HEIGHT = HEADER_HEIGHT + PADDING_SIZE + INDICATOR_HEIGHT;
 
 type ResizeEdge = 'left' | 'right' | 'top' | 'bottom' | null;
 
-export function getVisualGap(pitchPx: number) {
+export function getVisualGap(pitchPx: number, seatWidthPx: number = SEAT_WIDTH) {
   'worklet';
-  return Math.max(0, pitchPx - SEAT_WIDTH);
+  return Math.max(0, pitchPx - seatWidthPx);
 }
 
 export function computeExactBoxWidth(
   colCount: number,
   pitchesPxMap: Record<number, number>,
-  fallbackPitchPx: number
+  fallbackPitchPx: number,
+  seatWidthPx: number = SEAT_WIDTH
 ) {
   'worklet';
   let innerWidth = 0;
   for (let i = 0; i < colCount; i++) {
     if (i > 0) {
       const pitchPx = pitchesPxMap[i] ?? fallbackPitchPx;
-      innerWidth += getVisualGap(pitchPx);
+      innerWidth += getVisualGap(pitchPx, seatWidthPx);
     }
-    innerWidth += SEAT_WIDTH;
+    innerWidth += seatWidthPx;
   }
   return innerWidth + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
 }
 
-export function computeExactBoxHeight(rowCount: number) {
+export function computeExactBoxHeight(
+  rowCount: number,
+  seatHeightPx: number = SEAT_HEIGHT
+) {
   'worklet';
   return (
-    rowCount * SEAT_HEIGHT +
+    rowCount * seatHeightPx +
     Math.max(0, rowCount - 1) * ROW_GAP +
     PADDING_SIZE * 2 +
     BORDER_WIDTH * 2
@@ -64,7 +67,8 @@ export function computeExactBoxHeight(rowCount: number) {
 export function getColumnCountForWidth(
   boxWidth: number,
   pitchesPxMap: Record<number, number>,
-  fallbackPitchPx: number
+  fallbackPitchPx: number,
+  seatWidthPx: number = SEAT_WIDTH
 ) {
   'worklet';
   const availableWidth = boxWidth - PADDING_SIZE * 2 - BORDER_WIDTH * 2;
@@ -72,9 +76,11 @@ export function getColumnCountForWidth(
   let colsCount = 0;
   while (true) {
     const gapBefore =
-      colsCount === 0 ? 0 : getVisualGap(pitchesPxMap[colsCount] ?? fallbackPitchPx);
-    if (accumulatedWidth + gapBefore + SEAT_WIDTH <= availableWidth + 0.5) {
-      accumulatedWidth += gapBefore + SEAT_WIDTH;
+      colsCount === 0
+        ? 0
+        : getVisualGap(pitchesPxMap[colsCount] ?? fallbackPitchPx, seatWidthPx);
+    if (accumulatedWidth + gapBefore + seatWidthPx <= availableWidth + 0.5) {
+      accumulatedWidth += gapBefore + seatWidthPx;
       colsCount++;
     } else {
       break;
@@ -83,32 +89,57 @@ export function getColumnCountForWidth(
   return Math.max(1, colsCount);
 }
 
-export function getRowCountForHeight(boxHeight: number) {
+export function getRowCountForHeight(
+  boxHeight: number,
+  seatHeightPx: number = SEAT_HEIGHT
+) {
   'worklet';
+  const rowStep = seatHeightPx + ROW_GAP;
   const availableHeight = boxHeight - PADDING_SIZE * 2 - BORDER_WIDTH * 2;
-  const rows = Math.floor((availableHeight + ROW_GAP + 0.5) / ROW_STEP);
+  const rows = Math.floor((availableHeight + ROW_GAP + 0.5) / rowStep);
   return Math.max(1, rows);
 }
 
-function EconomySeatIcon() {
-  const backrestW = Math.max(5, Math.round(SEAT_WIDTH * 0.22));
-  const seatPanW = Math.max(8, SEAT_WIDTH - backrestW);
-  const armrestW = Math.max(8, SEAT_WIDTH - backrestW + 2);
+interface EconomySeatIconProps {
+  seatWidth: number;
+  seatHeight: number;
+  panColor?: string;
+  backrestColor?: string;
+}
+
+function EconomySeatIcon({
+  seatWidth,
+  seatHeight,
+  panColor = '#4c93e4',
+  backrestColor = '#325ac5',
+}: EconomySeatIconProps) {
+  const backrestW = Math.max(5, Math.round(seatWidth * 0.22));
+  const seatPanW = Math.max(8, seatWidth - backrestW);
+  const armrestW = Math.max(8, seatWidth - backrestW + 2);
 
   return (
-    <View style={[seatStyles.wrapper, { width: SEAT_WIDTH, height: SEAT_HEIGHT }]}>
+    <View style={[seatStyles.wrapper, { width: seatWidth, height: seatHeight }]}>
       <View style={[seatStyles.armrest, seatStyles.armrestTop, { width: armrestW }]} />
       <View style={[seatStyles.armrest, seatStyles.armrestBottom, { width: armrestW }]} />
       <View
         style={[
           seatStyles.seatPan,
-          { width: seatPanW, height: SEAT_HEIGHT, marginRight: backrestW },
+          {
+            width: seatPanW,
+            height: seatHeight,
+            marginRight: backrestW,
+            backgroundColor: panColor,
+          },
         ]}
       />
       <View
         style={[
           seatStyles.backrest,
-          { width: backrestW, height: SEAT_HEIGHT },
+          {
+            width: backrestW,
+            height: seatHeight,
+            backgroundColor: backrestColor,
+          },
         ]}
       />
     </View>
@@ -118,7 +149,6 @@ function EconomySeatIcon() {
 const seatStyles = StyleSheet.create({
   wrapper: { justifyContent: 'center', alignItems: 'center', position: 'relative' },
   seatPan: {
-    backgroundColor: '#4c93e4',
     borderTopLeftRadius: 6,
     borderBottomLeftRadius: 6,
     borderWidth: 1.5,
@@ -127,7 +157,6 @@ const seatStyles = StyleSheet.create({
   backrest: {
     position: 'absolute',
     right: 0,
-    backgroundColor: '#325ac5',
     borderTopRightRadius: 6,
     borderBottomRightRadius: 6,
     borderTopLeftRadius: 2,
@@ -207,14 +236,25 @@ export const ManualSpacingContainer = forwardRef<
   },
   ref
 ) {
+  // Read class-specific seat dimensions & pitch from aircraftConfigs.ts
+  const spec = item.typeConfig.seatConfig;
+  const seatW = spec?.seatWidth ?? SEAT_WIDTH;
+  const seatH = spec?.seatHeight ?? SEAT_HEIGHT;
+  const defaultPitchPx = spec?.defaultPitch ?? DEFAULT_PITCH;
+  const rowStep = seatH + ROW_GAP;
+
   const initialCols =
-    item.seatGridState?.cols ?? getColumnCountForWidth(item.typeConfig.width, {}, DEFAULT_PITCH);
+    item.seatGridState?.cols ??
+    spec?.initialCols ??
+    getColumnCountForWidth(item.typeConfig.width, {}, defaultPitchPx, seatW);
   const initialRows =
-    item.seatGridState?.rows ?? getRowCountForHeight(item.typeConfig.height);
+    item.seatGridState?.rows ??
+    spec?.initialRows ??
+    getRowCountForHeight(item.typeConfig.height, seatH);
   const initialPitches = item.seatGridState?.customColumnPitchesPx ?? {};
   const initialSlots = item.seatGridState?.toggledSlots ?? {};
-  const startingWidth = computeExactBoxWidth(initialCols, initialPitches, DEFAULT_PITCH);
-  const startingHeight = computeExactBoxHeight(initialRows);
+  const startingWidth = computeExactBoxWidth(initialCols, initialPitches, defaultPitchPx, seatW);
+  const startingHeight = computeExactBoxHeight(initialRows, seatH);
 
   // Pivot is strictly the top-left corner of the compact seat container
   const translateX = useSharedValue(item.xPos);
@@ -238,7 +278,6 @@ export const ManualSpacingContainer = forwardRef<
   const [isDestroying, setIsDestroying] = useState(false);
   const [activeResizeEdge, setActiveResizeEdge] = useState<ResizeEdge>(null);
   const [hoveredEdge, setHoveredEdge] = useState<ResizeEdge>(null);
-
   // Sync initial compact dimensions back to parent state on first mount if needed
   useEffect(() => {
     if (
@@ -272,8 +311,13 @@ export const ManualSpacingContainer = forwardRef<
     }
   );
 
-  const totalCols = getColumnCountForWidth(currentWidth, customColumnPitchesPx, DEFAULT_PITCH);
-  const exactHeight = computeExactBoxHeight(rowCount);
+  const totalCols = getColumnCountForWidth(
+    currentWidth,
+    customColumnPitchesPx,
+    defaultPitchPx,
+    seatW
+  );
+  const exactHeight = computeExactBoxHeight(rowCount, seatH);
 
   useEffect(() => {
     onSelectionChange?.(item.id, selectedCols, customColumnPitchesPx);
@@ -287,8 +331,8 @@ export const ManualSpacingContainer = forwardRef<
     nextPitches: Record<number, number>,
     nextSlots: Record<string, boolean>
   ) => {
-    const nextCols = getColumnCountForWidth(nextW, nextPitches, DEFAULT_PITCH);
-    const nextH = computeExactBoxHeight(nextR);
+    const nextCols = getColumnCountForWidth(nextW, nextPitches, defaultPitchPx, seatW);
+    const nextH = computeExactBoxHeight(nextR, seatH);
     onDimensionsChange?.(item.id, nextX, nextY, nextW, nextH, {
       cols: nextCols,
       rows: nextR,
@@ -308,7 +352,7 @@ export const ManualSpacingContainer = forwardRef<
     return Math.round(val / GRID_SIZE) * GRID_SIZE;
   };
 
-  // 1. Whole-block drag via top blue header (matches DraggableSquare zone drop logic)
+  // 1. Whole-block drag via top blue header
   const dragGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
     .onStart(() => {
@@ -348,7 +392,7 @@ export const ManualSpacingContainer = forwardRef<
       scheduleOnRN(setIsDragging, false);
 
       const currentBoxW = width.value;
-      const currentBoxH = computeExactBoxHeight(rowCount);
+      const currentBoxH = computeExactBoxHeight(rowCount, seatH);
       const centerX = translateX.value + currentBoxW / 2;
       const centerY = translateY.value + currentBoxH / 2;
 
@@ -417,14 +461,24 @@ export const ManualSpacingContainer = forwardRef<
     })
     .onUpdate((event) => {
       const dx = isMobile ? event.translationY / zoom : event.translationX / zoom;
-      const minW = SEAT_WIDTH + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
+      const minW = seatW + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
       const parentZone = zones.find((z) => z.id === item.parentRectId);
       const maxW = parentZone ? parentZone.left + parentZone.width - translateX.value : Infinity;
       width.value = Math.max(minW, Math.min(maxW, contextW.value + dx));
     })
     .onEnd(() => {
-      const colsAtRelease = getColumnCountForWidth(width.value, customColumnPitchesPx, DEFAULT_PITCH);
-      const tightWidth = computeExactBoxWidth(colsAtRelease, customColumnPitchesPx, DEFAULT_PITCH);
+      const colsAtRelease = getColumnCountForWidth(
+        width.value,
+        customColumnPitchesPx,
+        defaultPitchPx,
+        seatW
+      );
+      const tightWidth = computeExactBoxWidth(
+        colsAtRelease,
+        customColumnPitchesPx,
+        defaultPitchPx,
+        seatW
+      );
       width.value = tightWidth;
       scheduleOnRN(setActiveResizeEdge, null);
       scheduleOnRN(
@@ -448,7 +502,7 @@ export const ManualSpacingContainer = forwardRef<
     })
     .onUpdate((event) => {
       const dx = isMobile ? event.translationY / zoom : event.translationX / zoom;
-      const minW = SEAT_WIDTH + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
+      const minW = seatW + PADDING_SIZE * 2 + BORDER_WIDTH * 2;
       const rightEdge = contextX.value + contextW.value;
       const parentZone = zones.find((z) => z.id === item.parentRectId);
       const minX = parentZone ? parentZone.left : -Infinity;
@@ -459,8 +513,18 @@ export const ManualSpacingContainer = forwardRef<
     })
     .onEnd(() => {
       const rightEdge = contextX.value + contextW.value;
-      const colsAtRelease = getColumnCountForWidth(width.value, customColumnPitchesPx, DEFAULT_PITCH);
-      const tightWidth = computeExactBoxWidth(colsAtRelease, customColumnPitchesPx, DEFAULT_PITCH);
+      const colsAtRelease = getColumnCountForWidth(
+        width.value,
+        customColumnPitchesPx,
+        defaultPitchPx,
+        seatW
+      );
+      const tightWidth = computeExactBoxWidth(
+        colsAtRelease,
+        customColumnPitchesPx,
+        defaultPitchPx,
+        seatW
+      );
       const nextX = rightEdge - tightWidth;
       width.value = tightWidth;
       translateX.value = nextX;
@@ -487,35 +551,35 @@ export const ManualSpacingContainer = forwardRef<
       const dy = isMobile
         ? -event.translationX / (zoom * yScale)
         : event.translationY / (zoom * yScale);
-      const deltaRows = Math.round(dy / ROW_STEP);
+      const deltaRows = Math.round(dy / rowStep);
       const parentZone = zones.find((z) => z.id === item.parentRectId);
       const maxRows = parentZone
-        ? getRowCountForHeight(parentZone.top + parentZone.height - translateY.value)
+        ? getRowCountForHeight(parentZone.top + parentZone.height - translateY.value, seatH)
         : 20;
       const nextRows = Math.max(1, Math.min(maxRows, contextRows.value + deltaRows));
       scheduleOnRN(setRowCount, nextRows);
     })
     .onEnd(() => {
-    scheduleOnRN(setActiveResizeEdge, null);
-    const parentZone = zones.find((z) => z.id === item.parentRectId);
-    const nextH = computeExactBoxHeight(rowCount);
-    let finalY = translateY.value;
+      scheduleOnRN(setActiveResizeEdge, null);
+      const parentZone = zones.find((z) => z.id === item.parentRectId);
+      const nextH = computeExactBoxHeight(rowCount, seatH);
+      let finalY = translateY.value;
 
-    if (parentZone && parentZone.height - nextH < ROW_STEP) {
-      finalY = parentZone.top + (parentZone.height - nextH) / 2;
-      translateY.value = finalY;
-    }
+      if (parentZone && parentZone.height - nextH < rowStep) {
+        finalY = parentZone.top + (parentZone.height - nextH) / 2;
+        translateY.value = finalY;
+      }
 
-    scheduleOnRN(
-      notifyParentBounds,
-      translateX.value,
-      finalY,
-      width.value,
-      rowCount,
-      customColumnPitchesPx,
-      toggledSlots
-    );
-  });
+      scheduleOnRN(
+        notifyParentBounds,
+        translateX.value,
+        finalY,
+        width.value,
+        rowCount,
+        customColumnPitchesPx,
+        toggledSlots
+      );
+    });
 
   // 5. Top Edge Resize (adds/removes seat rows upward while anchoring bottom edge)
   const resizeTopGesture = Gesture.Pan()
@@ -529,29 +593,29 @@ export const ManualSpacingContainer = forwardRef<
       const dy = isMobile
         ? -event.translationX / (zoom * yScale)
         : event.translationY / (zoom * yScale);
-      const deltaRows = Math.round(-dy / ROW_STEP);
+      const deltaRows = Math.round(-dy / rowStep);
       const parentZone = zones.find((z) => z.id === item.parentRectId);
-      const bottomEdge = contextY.value + computeExactBoxHeight(contextRows.value);
+      const bottomEdge = contextY.value + computeExactBoxHeight(contextRows.value, seatH);
       const maxRows = parentZone
-        ? getRowCountForHeight(bottomEdge - parentZone.top)
+        ? getRowCountForHeight(bottomEdge - parentZone.top, seatH)
         : 20;
       const nextRows = Math.max(1, Math.min(maxRows, contextRows.value + deltaRows));
       const actualAddedRows = nextRows - contextRows.value;
-      translateY.value = contextY.value - actualAddedRows * ROW_STEP;
+      translateY.value = contextY.value - actualAddedRows * rowStep;
       scheduleOnRN(setRowCount, nextRows);
     })
     .onEnd(() => {
-        scheduleOnRN(setActiveResizeEdge, null);
-        const parentZone = zones.find((z) => z.id === item.parentRectId);
-        const nextH = computeExactBoxHeight(rowCount);
-        let finalY = translateY.value;
+      scheduleOnRN(setActiveResizeEdge, null);
+      const parentZone = zones.find((z) => z.id === item.parentRectId);
+      const nextH = computeExactBoxHeight(rowCount, seatH);
+      let finalY = translateY.value;
 
-        if (parentZone && parentZone.height - nextH < ROW_STEP) {
+      if (parentZone && parentZone.height - nextH < rowStep) {
         finalY = parentZone.top + (parentZone.height - nextH) / 2;
         translateY.value = finalY;
-        }
+      }
 
-        scheduleOnRN(
+      scheduleOnRN(
         notifyParentBounds,
         translateX.value,
         finalY,
@@ -559,7 +623,7 @@ export const ManualSpacingContainer = forwardRef<
         rowCount,
         customColumnPitchesPx,
         toggledSlots
-        );
+      );
     });
 
   const isColumnFullyDeleted = (colIdx: number, slotsMap: Record<string, boolean>) => {
@@ -571,8 +635,8 @@ export const ManualSpacingContainer = forwardRef<
 
   useImperativeHandle(ref, () => ({
     applyPitchInches: (pitchIn: number) => {
-      const minPitchIn = SEAT_WIDTH / PX_PER_INCH;
-      const numericPitchPx = Math.max(SEAT_WIDTH, Inch(Math.max(minPitchIn, pitchIn)));
+      const minPitchIn = seatW / PX_PER_INCH;
+      const numericPitchPx = Math.max(seatW, Inch(Math.max(minPitchIn, pitchIn)));
 
       const updatedPitches: Record<number, number> = { ...customColumnPitchesPx };
       selectedCols.forEach((idx) => {
@@ -610,7 +674,12 @@ export const ManualSpacingContainer = forwardRef<
       }
 
       const targetCols = Math.max(1, totalCols - deletedVisibleCols);
-      const exactNewWidth = computeExactBoxWidth(targetCols, compactedPitches, DEFAULT_PITCH);
+      const exactNewWidth = computeExactBoxWidth(
+        targetCols,
+        compactedPitches,
+        defaultPitchPx,
+        seatW
+      );
 
       setCustomColumnPitchesPx(compactedPitches);
       setToggledSlots(compactedSlots);
@@ -675,7 +744,7 @@ export const ManualSpacingContainer = forwardRef<
         {
           width: currentWidth,
           height: exactHeight * yScale,
-          zIndex: isDragging || isDestroying ? 999 : isHovered ? 50 : 2,
+          zIndex: isDragging || isDestroying ? 10000 : showControls ? 500 : 20,
         },
         showControls && containerStyles.boxContainerExpanded,
         rStyle,
@@ -695,7 +764,7 @@ export const ManualSpacingContainer = forwardRef<
               </View>
             </GestureDetector>
 
-            {/* Top-Right Cross Button (as marked in red on your second screenshot) */}
+            {/* Top-Right Cross Button */}
             <TouchableOpacity
               style={containerStyles.crossContainer}
               onPress={handleDestroyNow}
@@ -728,13 +797,15 @@ export const ManualSpacingContainer = forwardRef<
             {Array.from({ length: totalCols }).map((_, cIdx) => {
               const isSelected = selectedCols.includes(cIdx);
               const leftMargin =
-                cIdx === 0 ? 0 : getVisualGap(customColumnPitchesPx[cIdx] ?? DEFAULT_PITCH);
+                cIdx === 0
+                  ? 0
+                  : getVisualGap(customColumnPitchesPx[cIdx] ?? defaultPitchPx, seatW);
               return (
                 <TouchableOpacity
                   key={`sel-${cIdx}`}
                   style={[
                     containerStyles.colIndicator,
-                    { marginLeft: leftMargin },
+                    { width: seatW, marginLeft: leftMargin },
                     isSelected && containerStyles.colIndicatorSelected,
                   ]}
                   onPress={() => handleColumnIndicatorPress(cIdx)}
@@ -762,14 +833,16 @@ export const ManualSpacingContainer = forwardRef<
               const key = `${rIdx}-${cIdx}`;
               const isDeleted = toggledSlots[key];
               const leftMargin =
-                cIdx === 0 ? 0 : getVisualGap(customColumnPitchesPx[cIdx] ?? DEFAULT_PITCH);
+                cIdx === 0
+                  ? 0
+                  : getVisualGap(customColumnPitchesPx[cIdx] ?? defaultPitchPx, seatW);
               return (
                 <TouchableOpacity
                   key={key}
                   activeOpacity={0.7}
                   style={[
                     containerStyles.assetSlot,
-                    { marginLeft: leftMargin },
+                    { width: seatW, height: seatH, marginLeft: leftMargin },
                     isDeleted && containerStyles.assetSlotEmpty,
                   ]}
                   onPress={() => {
@@ -785,7 +858,16 @@ export const ManualSpacingContainer = forwardRef<
                     );
                   }}
                 >
-                  {isDeleted ? <Text style={containerStyles.addText}>+</Text> : <EconomySeatIcon />}
+                  {isDeleted ? (
+                    <Text style={containerStyles.addText}>+</Text>
+                  ) : (
+                    <EconomySeatIcon
+                      seatWidth={seatW}
+                      seatHeight={seatH}
+                      panColor={spec?.panColor}
+                      backrestColor={spec?.backrestColor}
+                    />
+                  )}
                 </TouchableOpacity>
               );
             })}
@@ -939,7 +1021,6 @@ const containerStyles = StyleSheet.create({
   },
   rowWrapper: { flexDirection: 'row' },
   colIndicator: {
-    width: SEAT_WIDTH,
     height: INDICATOR_HEIGHT,
     backgroundColor: '#f1f5f9',
     borderRadius: 4,
@@ -952,8 +1033,6 @@ const containerStyles = StyleSheet.create({
   indicatorText: { fontSize: 10, fontWeight: 'bold', color: '#64748b' },
   indicatorTextSelected: { color: '#fff' },
   assetSlot: {
-    width: SEAT_WIDTH,
-    height: SEAT_HEIGHT,
     backgroundColor: 'transparent',
     borderRadius: 8,
     alignItems: 'center',

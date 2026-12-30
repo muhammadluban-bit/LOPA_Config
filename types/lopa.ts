@@ -1,11 +1,22 @@
 export type ItemCategoryType = 'lavatory' | 'galley' | 'seating';
 
+export interface SeatSpecConfig {
+  seatWidth: number;
+  seatHeight: number;
+  defaultPitch: number;
+  initialCols?: number;
+  initialRows?: number;
+  panColor?: string;
+  backrestColor?: string;
+}
+
 export interface ItemSubType {
   id: string;
   label: string;
   width: number;
   height: number;
   allowedZoneIds?: string[];
+  seatConfig?: SeatSpecConfig;
 }
 
 export interface CatalogCategory {
@@ -45,6 +56,8 @@ export interface PlacedItem {
     width: number;
     height: number;
     allowedZoneIds?: string[];
+    seatGridState?: SeatGridState;
+    seatConfig?: SeatSpecConfig;
   };
   seatGridState?: SeatGridState;
 }

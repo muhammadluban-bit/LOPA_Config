@@ -79,6 +79,7 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
               color: category.color,
               width: sub.width,
               height: sub.height,
+              seatConfig: sub.seatConfig,
             },
           },
         ];
@@ -192,6 +193,7 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
             width: sub.width,
             height: sub.height,
             allowedZoneIds: sub.allowedZoneIds,
+            seatConfig: sub.seatConfig,
           },
         },
       ]);

@@ -145,7 +145,7 @@ export default function LopaCanvas({
 
       {/* Placed Interactive Squares & Economy Seat Containers (Topmost Layer) */}
       {squares.map((square) =>
-        square.typeConfig.type === 'sea-eco' ? (
+        square.typeConfig.seatConfig ? (
           <ManualSpacingContainer
             key={square.id}
             ref={(ref) => onSeatBlockRef?.(square.id, ref)}

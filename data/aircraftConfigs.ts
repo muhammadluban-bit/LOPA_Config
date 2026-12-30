@@ -1,10 +1,50 @@
-import { AircraftConfig } from '../types/lopa';
-import { Inch } from '../utils/layoutMath';
+import { AircraftConfig, ItemSubType } from '../types/lopa';
+import { Inch, toVisualY } from '../utils/layoutMath';
 
-// 3 columns @ 28" pitch (18" seat + 20" gap + 18" seat + 20" gap + 18" seat) + 4px border/padding
-const ECO_DEFAULT_BLOCK_WIDTH = Inch(18) * 3 + (Inch(28) - Inch(18)) * 2 + 4;
-// 3 rows @ 18" width + 4px row gaps + 4px border/padding
-const ECO_DEFAULT_BLOCK_HEIGHT = Inch(18) * 3 + 4 + 4;
+function createSeatSubType(params: {
+  id: string;
+  label: string;
+  seatWidthIn: number;
+  seatHeightIn: number;
+  defaultPitchIn: number;
+  initialCols: number;
+  initialRows: number;
+  allowedZoneIds?: string[];
+  panColor?: string;
+  backrestColor?: string;
+}): ItemSubType {
+  const seatWidth = Inch(params.seatWidthIn);
+  const seatHeight = toVisualY(Inch(params.seatHeightIn));
+  const defaultPitch = Inch(params.defaultPitchIn);
+  const visualGap = Math.max(0, defaultPitch - seatWidth);
+
+  const blockWidth =
+    params.initialCols * seatWidth +
+    Math.max(0, params.initialCols - 1) * visualGap +
+    4; // 1px padding + 1px border on left & right
+
+  const blockHeight =
+    params.initialRows * seatHeight +
+    Math.max(0, params.initialRows - 1) * 2 +
+    4; // 1px padding + 1px border on top & bottom
+
+  return {
+    id: params.id,
+    label: params.label,
+    width: blockWidth,
+    height: blockHeight,
+    allowedZoneIds: params.allowedZoneIds,
+    seatConfig: {
+      seatWidth,
+      seatHeight,
+      defaultPitch,
+      initialCols: params.initialCols,
+      initialRows: params.initialRows,
+      panColor: params.panColor,
+      backrestColor: params.backrestColor,
+    },
+  };
+}
 
 export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
   a320: {
@@ -13,31 +53,41 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
     canvasWidth: 3002,
     canvasHeight: Inch(200),
     fuselage: {
+      // Fuselage geometry
       startY: Inch(30),
       constantStartSta: Inch(300),
       constantEndSta: Inch(1180),
       constantHeight: Inch(146),
+
+      // Curvature controls
       noseCurvature: 0.6,
       tailCurvature: 0.6,
+
+      // Independent white masking
       whiteNoseEndSta: Inch(200),
       whiteTailStartSta: Inch(1340),
+
       cockpit: {
         startSta: 0,
         endSta: Inch(240),
         color: '#287E8C',
       },
+
       tail: {
         startSta: Inch(1340),
         endSta: Inch(1500),
         fillColor: '#E8EDF1',
         outlineColor: '#64748B',
       },
+
+      // Outer mask rectangle
       maskX: Inch(1.5),
       maskY: Inch(1.5),
       maskWidth: Inch(1498),
       maskHeight: Inch(197.5),
     },
     zones: [
+      // add fuselage.startY to Y coordinates (top)
       { id: 'left-vert', label: 'FWD', top: Inch(5), left: Inch(242), width: Inch(280 - 242), height: 270 },
       { id: 'top-row', label: 'UPPER', top: Inch(2), left: Inch(321), width: Inch(1244 - 321), height: Inch(61) },
       { id: 'bot-row', label: 'LOWER', top: Inch(2 + 61 + 20), left: Inch(321), width: Inch(1244 - 321), height: Inch(61) },
@@ -70,15 +120,42 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
         label: 'SEA',
         color: '#36B37E',
         subTypes: [
-          {
+          createSeatSubType({
             id: 'sea-eco',
             label: 'EC',
-            width: ECO_DEFAULT_BLOCK_WIDTH,
-            height: ECO_DEFAULT_BLOCK_HEIGHT,
+            seatWidthIn: 18,
+            seatHeightIn: 18,
+            defaultPitchIn: 28,
+            initialCols: 3,
+            initialRows: 3,
             allowedZoneIds: ['top-row', 'bot-row'],
-          },
-          { id: 'sea-peco', label: 'PEC', width: 52, height: 52 },
-          { id: 'sea-biz', label: 'BC', width: 65, height: 65 },
+            panColor: '#4c93e4',
+            backrestColor: '#325ac5',
+          }),
+          createSeatSubType({
+            id: 'sea-peco',
+            label: 'PEC',
+            seatWidthIn: 20,
+            seatHeightIn: 21,
+            defaultPitchIn: 36,
+            initialCols: 3,
+            initialRows: 2,
+            allowedZoneIds: ['top-row', 'bot-row'],
+            panColor: '#10b981',
+            backrestColor: '#047857',
+          }),
+          createSeatSubType({
+            id: 'sea-biz',
+            label: 'BC',
+            seatWidthIn: 26,
+            seatHeightIn: 26,
+            defaultPitchIn: 44,
+            initialCols: 2,
+            initialRows: 2,
+            allowedZoneIds: ['top-row', 'bot-row'],
+            panColor: '#8b5cf6',
+            backrestColor: '#5b21b6',
+          }),
         ],
       },
     ],
@@ -120,14 +197,30 @@ export const AIRCRAFT_CONFIGS: Record<string, AircraftConfig> = {
         label: 'SEA',
         color: '#36B37E',
         subTypes: [
-          {
+          createSeatSubType({
             id: 'sea-eco',
             label: 'EC',
-            width: ECO_DEFAULT_BLOCK_WIDTH,
-            height: ECO_DEFAULT_BLOCK_HEIGHT,
+            seatWidthIn: 18,
+            seatHeightIn: 18,
+            defaultPitchIn: 31,
+            initialCols: 4,
+            initialRows: 2,
             allowedZoneIds: ['upper-row', 'center-row', 'lower-row'],
-          },
-          { id: 'sea-biz', label: 'BC', width: 70, height: 70 },
+            panColor: '#4c93e4',
+            backrestColor: '#325ac5',
+          }),
+          createSeatSubType({
+            id: 'sea-biz',
+            label: 'BC',
+            seatWidthIn: 26,
+            seatHeightIn: 26,
+            defaultPitchIn: 44,
+            initialCols: 3,
+            initialRows: 1,
+            allowedZoneIds: ['upper-row', 'center-row', 'lower-row'],
+            panColor: '#8b5cf6',
+            backrestColor: '#5b21b6',
+          }),
           { id: 'sea-first', label: 'FC SUITE', width: 85, height: 80 },
         ],
       },
