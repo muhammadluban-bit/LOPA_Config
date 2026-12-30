@@ -1,5 +1,12 @@
-import React, { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { PlacedItem, ZoneRect } from '../types/lopa';
 import { PX_PER_STA } from '../utils/layoutMath';
 import {
@@ -11,14 +18,26 @@ import {
 interface PlacedItemsTableProps {
   items: PlacedItem[];
   zones: ZoneRect[];
+  onEditMonument?: (id: string, nextSta: number, nextY: number) => void;
+  onDeleteMonument?: (id: string) => void;
+  onEditSeatRow?: (
+    blockId: string,
+    colIndex: number,
+    nextSta: number,
+    nextPitchIn: number
+  ) => void;
+  onDeleteSeatRow?: (blockId: string, colIndex: number) => void;
 }
 
 interface SeatTableRow {
   key: string;
+  blockId: string;
+  colIndex: number;
+  zoneOrder: number;
+  zoneLabel: string;
   rowLabel: string;
   classLabel: string;
   swatchColor: string;
-  zoneLabel: string;
   sta: number;
   yCoord: number;
   pitchIn: number;
@@ -27,30 +46,63 @@ interface SeatTableRow {
 export default function PlacedItemsTable({
   items,
   zones,
+  onEditMonument,
+  onDeleteMonument,
+  onEditSeatRow,
+  onDeleteSeatRow,
 }: PlacedItemsTableProps) {
   const placedItems = items.filter((sq) => sq.isPlaced);
-  if (placedItems.length === 0) return null;
+
+  // Inline edit state for Monuments
+  const [editingMonumentId, setEditingMonumentId] = useState<string | null>(
+    null
+  );
+  const [draftMonSta, setDraftMonSta] = useState('');
+  const [draftMonY, setDraftMonY] = useState('');
+
+  // Inline edit state for Seat rows
+  const [editingSeatKey, setEditingSeatKey] = useState<string | null>(null);
+  const [draftSeatSta, setDraftSeatSta] = useState('');
+  const [draftSeatPitch, setDraftSeatPitch] = useState('');
 
   const getZone = (zoneId: string | null) =>
     zones.find((z) => z.id === zoneId);
 
-  // 1. Monuments sorted strictly left to right
+  // Order index driven strictly by the sequence of `zones` in aircraftConfig.ts
+  const zoneOrderMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    zones.forEach((z, idx) => {
+      map[z.id] = idx;
+    });
+    return map;
+  }, [zones]);
+
+  const getZoneOrder = (zoneId: string | null) =>
+    zoneId !== null && zoneOrderMap[zoneId] !== undefined
+      ? zoneOrderMap[zoneId]
+      : Number.MAX_SAFE_INTEGER;
+
+  // 1. Monuments sorted by Zone order first, then left to right
   const monuments = useMemo(
     () =>
       placedItems
         .filter((sq) => !sq.typeConfig.seatConfig)
-        .sort((a, b) => a.xPos - b.xPos),
-    [placedItems]
+        .sort((a, b) => {
+          const zDiff =
+            getZoneOrder(a.parentRectId) - getZoneOrder(b.parentRectId);
+          if (zDiff !== 0) return zDiff;
+          return a.xPos !== b.xPos ? a.xPos - b.xPos : a.yPos - b.yPos;
+        }),
+    [placedItems, zoneOrderMap]
   );
 
-  // 2. Individual seat rows expanded & sorted strictly left to right
+  // 2. Individual seat rows sorted by Zone order first, then left to right
   const seatRows = useMemo(() => {
     const seatBlocks = placedItems.filter((sq) =>
       Boolean(sq.typeConfig.seatConfig)
     );
     if (seatBlocks.length === 0) return [];
 
-    // Group by zone first so continuous row numbering (C1, C2...) matches LopaCanvas
     const blocksByZone: Record<string, PlacedItem[]> = {};
     seatBlocks.forEach((sq) => {
       const zKey = sq.parentRectId ?? 'unassigned';
@@ -63,6 +115,7 @@ export default function PlacedItemsTable({
     Object.entries(blocksByZone).forEach(([zoneId, zoneBlocks]) => {
       const zone = getZone(zoneId);
       const zoneLabel = zone?.label ?? '-';
+      const zoneOrder = getZoneOrder(zoneId);
       const prefix = zone?.rowPrefix ?? 'C';
       const sortedBlocks = [...zoneBlocks].sort((a, b) => a.xPos - b.xPos);
 
@@ -73,12 +126,10 @@ export default function PlacedItemsTable({
         const seatW = spec.seatWidth ?? SEAT_WIDTH;
         const defaultPitchPx = spec.defaultPitch ?? DEFAULT_PITCH;
         const customPitches = block.seatGridState?.customColumnPitchesPx ?? {};
-        const cols =
-          block.seatGridState?.cols ?? spec.initialCols ?? 1;
-        const swatchColor =
-          spec.panColor ?? block.typeConfig.color;
+        const cols = block.seatGridState?.cols ?? spec.initialCols ?? 1;
+        const swatchColor = spec.panColor ?? block.typeConfig.color;
 
-        let currentColLeftX = block.xPos + 2; // +1px border +1px padding
+        let currentColLeftX = block.xPos + 2;
 
         for (let cIdx = 0; cIdx < cols; cIdx++) {
           const pitchPx = customPitches[cIdx] ?? defaultPitchPx;
@@ -92,10 +143,13 @@ export default function PlacedItemsTable({
 
           expanded.push({
             key: `${block.id}-col-${cIdx}`,
+            blockId: block.id,
+            colIndex: cIdx,
+            zoneOrder,
+            zoneLabel,
             rowLabel: `${prefix}${runningColOffset + cIdx + 1}`,
             classLabel: block.typeConfig.label,
             swatchColor,
-            zoneLabel,
             sta,
             yCoord,
             pitchIn,
@@ -110,11 +164,52 @@ export default function PlacedItemsTable({
       });
     });
 
-    // Sort all seat rows left-to-right across the fuselage (and top-to-bottom on ties)
-    return expanded.sort((a, b) =>
-      a.sortX !== b.sortX ? a.sortX - b.sortX : a.sortY - b.sortY
-    );
-  }, [placedItems, zones]);
+    return expanded.sort((a, b) => {
+      if (a.zoneOrder !== b.zoneOrder) return a.zoneOrder - b.zoneOrder;
+      return a.sortX !== b.sortX ? a.sortX - b.sortX : a.sortY - b.sortY;
+    });
+  }, [placedItems, zones, zoneOrderMap]);
+
+  if (placedItems.length === 0) return null;
+
+  const startEditingMonument = (sq: PlacedItem) => {
+    setEditingSeatKey(null);
+    setEditingMonumentId(sq.id);
+    setDraftMonSta(String(Math.round(sq.xPos / PX_PER_STA)));
+    setDraftMonY(String(Math.round(sq.yPos)));
+  };
+
+  const saveMonumentEdit = (sq: PlacedItem) => {
+    const parsedSta = Number(draftMonSta);
+    const parsedY = Number(draftMonY);
+    const nextSta = !Number.isNaN(parsedSta)
+      ? parsedSta
+      : Math.round(sq.xPos / PX_PER_STA);
+    const nextY = !Number.isNaN(parsedY) ? parsedY : Math.round(sq.yPos);
+
+    onEditMonument?.(sq.id, nextSta, nextY);
+    setEditingMonumentId(null);
+  };
+
+  const startEditingSeat = (seatRow: SeatTableRow) => {
+    setEditingMonumentId(null);
+    setEditingSeatKey(seatRow.key);
+    setDraftSeatSta(String(seatRow.sta));
+    setDraftSeatPitch(String(seatRow.pitchIn));
+  };
+
+  const saveSeatEdit = (seatRow: SeatTableRow) => {
+    const parsedSta = Number(draftSeatSta);
+    const parsedPitch = Number(draftSeatPitch);
+    const nextSta = !Number.isNaN(parsedSta) ? parsedSta : seatRow.sta;
+    const nextPitch =
+      !Number.isNaN(parsedPitch) && parsedPitch > 0
+        ? parsedPitch
+        : seatRow.pitchIn;
+
+    onEditSeatRow?.(seatRow.blockId, seatRow.colIndex, nextSta, nextPitch);
+    setEditingSeatKey(null);
+  };
 
   return (
     <View style={styles.container}>
@@ -124,11 +219,11 @@ export default function PlacedItemsTable({
           <Text style={styles.sectionTitle}>Monuments</Text>
           <View style={styles.tableWrapper}>
             <View style={[styles.row, styles.headerRow]}>
-              <Text style={[styles.cell, styles.headerText, styles.colItem]}>
-                Item
-              </Text>
               <Text style={[styles.cell, styles.headerText, styles.colZone]}>
                 Zone
+              </Text>
+              <Text style={[styles.cell, styles.headerText, styles.colItem]}>
+                Item
               </Text>
               <Text style={[styles.cell, styles.headerText, styles.colNum]}>
                 STA
@@ -136,15 +231,32 @@ export default function PlacedItemsTable({
               <Text style={[styles.cell, styles.headerText, styles.colNum]}>
                 Y
               </Text>
+              <Text
+                style={[styles.cell, styles.headerText, styles.colActions]}
+              >
+                Actions
+              </Text>
             </View>
 
             <ScrollView style={styles.bodyScroll}>
               {monuments.map((sq) => {
                 const sta = Math.round(sq.xPos / PX_PER_STA);
                 const yCoord = Math.round(sq.yPos);
+                const isEditing = editingMonumentId === sq.id;
 
                 return (
                   <View key={sq.id} style={styles.row}>
+                    <Text
+                      style={[
+                        styles.cell,
+                        styles.bodyText,
+                        styles.zoneBadgeText,
+                        styles.colZone,
+                      ]}
+                    >
+                      {getZone(sq.parentRectId)?.label ?? '-'}
+                    </Text>
+
                     <View style={[styles.colItem, styles.itemCell]}>
                       <View
                         style={[
@@ -154,16 +266,78 @@ export default function PlacedItemsTable({
                       />
                       <Text style={styles.bodyText}>{sq.typeConfig.label}</Text>
                     </View>
-                    <Text
-                      style={[styles.cell, styles.bodyText, styles.colZone]}>
-                      {getZone(sq.parentRectId)?.label ?? '-'}
-                    </Text>
-                    <Text style={[styles.cell, styles.bodyText, styles.colNum]}>
-                      {sta}
-                    </Text>
-                    <Text style={[styles.cell, styles.bodyText, styles.colNum]}>
-                      {yCoord}
-                    </Text>
+
+                    {isEditing ? (
+                      <>
+                        <View style={styles.colNum}>
+                          <TextInput
+                            style={styles.inlineInput}
+                            value={draftMonSta}
+                            onChangeText={setDraftMonSta}
+                            keyboardType="numeric"
+                            returnKeyType="done"
+                            onSubmitEditing={() => saveMonumentEdit(sq)}
+                          />
+                        </View>
+                        <View style={styles.colNum}>
+                          <TextInput
+                            style={styles.inlineInput}
+                            value={draftMonY}
+                            onChangeText={setDraftMonY}
+                            keyboardType="numeric"
+                            returnKeyType="done"
+                            onSubmitEditing={() => saveMonumentEdit(sq)}
+                          />
+                        </View>
+                      </>
+                    ) : (
+                      <>
+                        <Text
+                          style={[styles.cell, styles.bodyText, styles.colNum]}
+                        >
+                          {sta}
+                        </Text>
+                        <Text
+                          style={[styles.cell, styles.bodyText, styles.colNum]}
+                        >
+                          {yCoord}
+                        </Text>
+                      </>
+                    )}
+
+                    <View style={[styles.colActions, styles.actionsCell]}>
+                      {isEditing ? (
+                        <>
+                          <TouchableOpacity
+                            style={[styles.iconBtn, styles.saveBtn]}
+                            onPress={() => saveMonumentEdit(sq)}
+                          >
+                            <Text style={styles.saveIconText}>✓</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.iconBtn, styles.cancelBtn]}
+                            onPress={() => setEditingMonumentId(null)}
+                          >
+                            <Text style={styles.iconText}>✕</Text>
+                          </TouchableOpacity>
+                        </>
+                      ) : (
+                        <>
+                          <TouchableOpacity
+                            style={[styles.iconBtn, styles.editBtn]}
+                            onPress={() => startEditingMonument(sq)}
+                          >
+                            <Text style={styles.iconText}>✏️</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.iconBtn, styles.deleteBtn]}
+                            onPress={() => onDeleteMonument?.(sq.id)}
+                          >
+                            <Text style={styles.iconText}>🗑️</Text>
+                          </TouchableOpacity>
+                        </>
+                      )}
+                    </View>
                   </View>
                 );
               })}
@@ -178,14 +352,14 @@ export default function PlacedItemsTable({
           <Text style={styles.sectionTitle}>Seats</Text>
           <View style={styles.tableWrapper}>
             <View style={[styles.row, styles.headerRow]}>
+              <Text style={[styles.cell, styles.headerText, styles.colZone]}>
+                Zone
+              </Text>
               <Text style={[styles.cell, styles.headerText, styles.colRowId]}>
                 Row
               </Text>
               <Text style={[styles.cell, styles.headerText, styles.colClass]}>
                 Class
-              </Text>
-              <Text style={[styles.cell, styles.headerText, styles.colZone]}>
-                Zone
               </Text>
               <Text style={[styles.cell, styles.headerText, styles.colNum]}>
                 STA
@@ -196,49 +370,148 @@ export default function PlacedItemsTable({
               <Text style={[styles.cell, styles.headerText, styles.colPitch]}>
                 Pitch
               </Text>
+              <Text
+                style={[styles.cell, styles.headerText, styles.colActions]}
+              >
+                Actions
+              </Text>
             </View>
 
             <ScrollView style={styles.bodyScroll}>
-              {seatRows.map((seatRow) => (
-                <View key={seatRow.key} style={styles.row}>
-                  <Text
-                    style={[
-                      styles.cell,
-                      styles.bodyText,
-                      styles.rowBadgeText,
-                      styles.colRowId,
-                    ]}>
-                    {seatRow.rowLabel}
-                  </Text>
-                  <View style={[styles.colClass, styles.itemCell]}>
-                    <View
+              {seatRows.map((seatRow) => {
+                const isEditing = editingSeatKey === seatRow.key;
+
+                return (
+                  <View key={seatRow.key} style={styles.row}>
+                    <Text
                       style={[
-                        styles.swatch,
-                        { backgroundColor: seatRow.swatchColor },
+                        styles.cell,
+                        styles.bodyText,
+                        styles.zoneBadgeText,
+                        styles.colZone,
                       ]}
-                    />
-                    <Text style={styles.bodyText}>{seatRow.classLabel}</Text>
+                    >
+                      {seatRow.zoneLabel}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.cell,
+                        styles.bodyText,
+                        styles.rowBadgeText,
+                        styles.colRowId,
+                      ]}
+                    >
+                      {seatRow.rowLabel}
+                    </Text>
+
+                    <View style={[styles.colClass, styles.itemCell]}>
+                      <View
+                        style={[
+                          styles.swatch,
+                          { backgroundColor: seatRow.swatchColor },
+                        ]}
+                      />
+                      <Text style={styles.bodyText}>{seatRow.classLabel}</Text>
+                    </View>
+
+                    {isEditing ? (
+                      <>
+                        <View style={styles.colNum}>
+                          <TextInput
+                            style={styles.inlineInput}
+                            value={draftSeatSta}
+                            onChangeText={setDraftSeatSta}
+                            keyboardType="numeric"
+                            returnKeyType="done"
+                            onSubmitEditing={() => saveSeatEdit(seatRow)}
+                          />
+                        </View>
+                        <Text
+                          style={[styles.cell, styles.bodyText, styles.colNum]}
+                        >
+                          {seatRow.yCoord}
+                        </Text>
+                        <View style={styles.colPitch}>
+                          <TextInput
+                            style={[
+                              styles.inlineInput,
+                              { alignSelf: 'flex-end' },
+                            ]}
+                            value={draftSeatPitch}
+                            onChangeText={setDraftSeatPitch}
+                            keyboardType="numeric"
+                            returnKeyType="done"
+                            onSubmitEditing={() => saveSeatEdit(seatRow)}
+                          />
+                        </View>
+                      </>
+                    ) : (
+                      <>
+                        <Text
+                          style={[styles.cell, styles.bodyText, styles.colNum]}
+                        >
+                          {seatRow.sta}
+                        </Text>
+                        <Text
+                          style={[styles.cell, styles.bodyText, styles.colNum]}
+                        >
+                          {seatRow.yCoord}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.cell,
+                            styles.bodyText,
+                            styles.pitchText,
+                            styles.colPitch,
+                          ]}
+                        >
+                          {seatRow.pitchIn}"
+                        </Text>
+                      </>
+                    )}
+
+                    <View style={[styles.colActions, styles.actionsCell]}>
+                      {isEditing ? (
+                        <>
+                          <TouchableOpacity
+                            style={[styles.iconBtn, styles.saveBtn]}
+                            onPress={() => saveSeatEdit(seatRow)}
+                          >
+                            <Text style={styles.saveIconText}>✓</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.iconBtn, styles.cancelBtn]}
+                            onPress={() => setEditingSeatKey(null)}
+                          >
+                            <Text style={styles.iconText}>✕</Text>
+                          </TouchableOpacity>
+                        </>
+                      ) : (
+                        <>
+                          <TouchableOpacity
+                            style={[styles.iconBtn, styles.editBtn]}
+                            onPress={() => startEditingSeat(seatRow)}
+                          >
+                            <Text style={styles.iconText}>✏️</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.iconBtn, styles.deleteBtn]}
+                            onPress={() =>
+                              onDeleteSeatRow?.(
+                                seatRow.blockId,
+                                seatRow.colIndex
+                              )
+                            }
+                          >
+                            <Text style={styles.iconText}>🗑️</Text>
+                          </TouchableOpacity>
+                        </>
+                      )}
+                    </View>
                   </View>
-                  <Text style={[styles.cell, styles.bodyText, styles.colZone]}>
-                    {seatRow.zoneLabel}
-                  </Text>
-                  <Text style={[styles.cell, styles.bodyText, styles.colNum]}>
-                    {seatRow.sta}
-                  </Text>
-                  <Text style={[styles.cell, styles.bodyText, styles.colNum]}>
-                    {seatRow.yCoord}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.cell,
-                      styles.bodyText,
-                      styles.pitchText,
-                      styles.colPitch,
-                    ]}>
-                    {seatRow.pitchIn}"
-                  </Text>
-                </View>
-              ))}
+                );
+              })}
             </ScrollView>
           </View>
         </View>
@@ -249,14 +522,13 @@ export default function PlacedItemsTable({
 
 const styles = StyleSheet.create({
   container: {
-    width: '72%',
-    maxWidth: 680,
-    minWidth: 320,
+    width: '76%',
+    maxWidth: 740,
+    minWidth: 340,
     alignSelf: 'center',
     marginTop: 14,
     gap: 14,
   },
-
   sectionBlock: {
     width: '100%',
   },
@@ -269,16 +541,15 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     paddingLeft: 2,
   },
-   tableWrapper: {
+  tableWrapper: {
     width: '100%',
-    maxHeight: 300, // <-- Increase this value (or remove it to show all rows without an inner scrollbar)
+    maxHeight: 450,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#CBD5E1',
     borderRadius: 6,
     overflow: 'hidden',
   },
-
   bodyScroll: {
     flexGrow: 0,
   },
@@ -287,8 +558,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
-    paddingVertical: 7,
-    paddingHorizontal: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
   },
   headerRow: {
     backgroundColor: '#F1F5F9',
@@ -302,6 +573,10 @@ const styles = StyleSheet.create({
   },
   bodyText: {
     color: '#1E293B',
+  },
+  zoneBadgeText: {
+    fontWeight: '700',
+    color: '#334155',
   },
   rowBadgeText: {
     fontWeight: '700',
@@ -321,22 +596,77 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 2,
   },
-  colItem: {
-    flex: 2,
+  inlineInput: {
+    width: 48,
+    height: 24,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#3B82F6',
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    fontSize: 11,
+    color: '#0F172A',
+    textAlign: 'center',
   },
-  colRowId: {
-    flex: 1,
+  actionsCell: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 6,
   },
-  colClass: {
-    flex: 1.4,
+  iconBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editBtn: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  deleteBtn: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  saveBtn: {
+    backgroundColor: '#22C55E',
+  },
+  cancelBtn: {
+    backgroundColor: '#E2E8F0',
+  },
+  iconText: {
+    fontSize: 11,
+    color: '#334155',
+  },
+  saveIconText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
   },
   colZone: {
-    flex: 1.4,
+    flex: 1.15,
+  },
+  colItem: {
+    flex: 1.7,
+  },
+  colRowId: {
+    flex: 0.85,
+  },
+  colClass: {
+    flex: 1.15,
   },
   colNum: {
-    flex: 0.9,
+    flex: 0.85,
   },
   colPitch: {
+    flex: 0.9,
+    textAlign: 'right',
+  },
+  colActions: {
     flex: 1.1,
     textAlign: 'right',
   },

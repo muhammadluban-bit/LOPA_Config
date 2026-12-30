@@ -67,7 +67,6 @@ export default function New() {
     });
   }, []);
 
-  // Batch pitch editor state for whichever seat block has selected columns
   const seatBlockRefs = useRef<
     Record<string, ManualSpacingContainerHandle | null>
   >({});
@@ -106,7 +105,6 @@ export default function New() {
     []
   );
 
-  // Derive continuous row labels & class default pitch for the active seat block
   const activeSeatMeta = useMemo(() => {
     if (!activeSeatEditor) return null;
     const target = squares.find((sq) => sq.id === activeSeatEditor.squareId);
@@ -162,6 +160,68 @@ export default function New() {
     seatBlockRefs.current[activeSeatEditor.squareId]?.clearSelection();
     setTempPitchInput('');
   };
+
+  const handleEditMonumentFromTable = useCallback(
+    (id: string, nextSta: number, nextY: number) => {
+      const target = squares.find((sq) => sq.id === id);
+      if (!target || !target.parentRectId) return;
+      const zone = activeAircraft.zones.find(
+        (z) => z.id === target.parentRectId
+      );
+      const rawX = nextSta * PX_PER_INCH;
+      if (!zone) {
+        updateItemPosition(id, rawX, nextY);
+        return;
+      }
+      const clampedX = Math.max(
+        zone.left,
+        Math.min(rawX, zone.left + zone.width - target.typeConfig.width)
+      );
+      const clampedY = Math.max(
+        zone.top,
+        Math.min(nextY, zone.top + zone.height - target.typeConfig.height)
+      );
+      placeInZone(id, zone.id, clampedX, clampedY);
+    },
+    [squares, activeAircraft.zones, updateItemPosition, placeInZone]
+  );
+
+  const handleEditSeatRowFromTable = useCallback(
+    (
+      blockId: string,
+      colIndex: number,
+      nextSta: number,
+      nextPitchIn: number
+    ) => {
+      seatBlockRefs.current[blockId]?.setColumnPitchInches(
+        colIndex,
+        nextPitchIn
+      );
+
+      if (colIndex === 0) {
+        const block = squares.find((sq) => sq.id === blockId);
+        const zone = activeAircraft.zones.find(
+          (z) => z.id === block?.parentRectId
+        );
+        if (block && zone) {
+          const rawX = nextSta * PX_PER_INCH - 2;
+          const clampedX = Math.max(
+            zone.left,
+            Math.min(rawX, zone.left + zone.width - block.typeConfig.width)
+          );
+          placeInZone(block.id, zone.id, clampedX, block.yPos);
+        }
+      }
+    },
+    [squares, activeAircraft.zones, placeInZone]
+  );
+
+  const handleDeleteSeatRowFromTable = useCallback(
+    (blockId: string, colIndex: number) => {
+      seatBlockRefs.current[blockId]?.deleteColumnAtIndex(colIndex);
+    },
+    []
+  );
 
   const handleDragStateChange = (
     allowedZoneIds: string[] | null,
@@ -297,7 +357,6 @@ export default function New() {
             { overflow: 'hidden', zIndex: 1, elevation: 1 },
           ]}
         >
-          {/* Floating Pitch Editor Overlay when seat columns are selected */}
           {activeSeatEditor && activeSeatEditor.selectedCols.length > 0 && (
             <View style={localStyles.pitchEditorOverlay}>
               <Text style={localStyles.pitchEditorTitle}>
@@ -486,7 +545,6 @@ export default function New() {
           </ScrollView>
         </View>
 
-        {/* Bottom Tray: Full vertical scroll moves dock tiles out of view */}
         <View
           style={[stilo.box, stilo.box2, localStyles.controlTray]}
           onTouchStart={() => {
@@ -548,11 +606,17 @@ export default function New() {
               ))}
             </View>
 
-            <PlacedItemsTable items={squares} zones={activeAircraft.zones} />
+            <PlacedItemsTable
+              items={squares}
+              zones={activeAircraft.zones}
+              onEditMonument={handleEditMonumentFromTable}
+              onDeleteMonument={destroyItem}
+              onEditSeatRow={handleEditSeatRowFromTable}
+              onDeleteSeatRow={handleDeleteSeatRowFromTable}
+            />
           </ScrollView>
         </View>
 
-        {/* Topmost Root Drag Ghost Overlay: floats unclipped above both box1 & box2 */}
         {dragGhost && (
           <View
             pointerEvents="none"

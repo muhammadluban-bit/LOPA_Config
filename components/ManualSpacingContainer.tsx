@@ -180,6 +180,8 @@ export interface ManualSpacingContainerHandle {
   applyPitchInches: (pitchIn: number) => void;
   deleteSelectedColumns: () => void;
   clearSelection: () => void;
+  setColumnPitchInches: (colIndex: number, pitchIn: number) => void;
+  deleteColumnAtIndex: (colIndex: number) => void;
 }
 
 export interface ManualSpacingContainerProps {
@@ -240,7 +242,6 @@ export const ManualSpacingContainer = forwardRef<
   },
   ref
 ) {
-  // Read class-specific seat dimensions & pitch from aircraftConfigs.ts
   const spec = item.typeConfig.seatConfig;
   const seatW = spec?.seatWidth ?? SEAT_WIDTH;
   const seatH = spec?.seatHeight ?? SEAT_HEIGHT;
@@ -260,7 +261,6 @@ export const ManualSpacingContainer = forwardRef<
   const startingWidth = computeExactBoxWidth(initialCols, initialPitches, defaultPitchPx, seatW);
   const startingHeight = computeExactBoxHeight(initialRows, seatH);
 
-  // Pivot is strictly the top-left corner of the compact seat container
   const translateX = useSharedValue(item.xPos);
   const translateY = useSharedValue(item.yPos);
   const contextX = useSharedValue(0);
@@ -282,7 +282,6 @@ export const ManualSpacingContainer = forwardRef<
   const [isDestroying, setIsDestroying] = useState(false);
   const [activeResizeEdge, setActiveResizeEdge] = useState<ResizeEdge>(null);
   const [hoveredEdge, setHoveredEdge] = useState<ResizeEdge>(null);
-  // Sync initial compact dimensions back to parent state on first mount if needed
   useEffect(() => {
     if (
       !item.seatGridState ||
@@ -298,7 +297,6 @@ export const ManualSpacingContainer = forwardRef<
     }
   }, []);
 
-  // Sync external position changes (e.g., from resolveZoneDrop)
   useEffect(() => {
     if (!isDragging && !isDestroying && activeResizeEdge === null) {
       translateX.value = item.xPos;
@@ -356,7 +354,6 @@ export const ManualSpacingContainer = forwardRef<
     return Math.round(val / GRID_SIZE) * GRID_SIZE;
   };
 
-  // 1. Whole-block drag via top blue header
   const dragGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
     .onStart(() => {
@@ -456,7 +453,6 @@ export const ManualSpacingContainer = forwardRef<
       }
     });
 
-  // 2. Right Edge Resize (anchors top-left pivot)
   const resizeRightGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
     .onStart(() => {
@@ -496,7 +492,6 @@ export const ManualSpacingContainer = forwardRef<
       );
     });
 
-  // 3. Left Edge Resize (anchors right edge, shifts top-left pivot X)
   const resizeLeftGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
     .onStart(() => {
@@ -544,7 +539,6 @@ export const ManualSpacingContainer = forwardRef<
       );
     });
 
-  // 4. Bottom Edge Resize (adds/removes seat rows downward)
   const resizeBottomGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
     .onStart(() => {
@@ -585,7 +579,6 @@ export const ManualSpacingContainer = forwardRef<
       );
     });
 
-  // 5. Top Edge Resize (adds/removes seat rows upward while anchoring bottom edge)
   const resizeTopGesture = Gesture.Pan()
     .enabled(!isDestroying && !disabled)
     .onStart(() => {
@@ -720,6 +713,79 @@ export const ManualSpacingContainer = forwardRef<
     clearSelection: () => {
       setSelectedCols([]);
     },
+    setColumnPitchInches: (colIndex: number, pitchIn: number) => {
+      const minPitchIn = seatW / PX_PER_INCH;
+      const numericPitchPx = Math.max(seatW, Inch(Math.max(minPitchIn, pitchIn)));
+
+      const updatedPitches: Record<number, number> = {
+        ...customColumnPitchesPx,
+        [colIndex]: numericPitchPx,
+      };
+
+      const exactNewWidth = computeExactBoxWidth(
+        totalCols,
+        updatedPitches,
+        defaultPitchPx,
+        seatW
+      );
+
+      setCustomColumnPitchesPx(updatedPitches);
+      setCurrentWidth(exactNewWidth);
+      width.value = exactNewWidth;
+      notifyParentBounds(
+        translateX.value,
+        translateY.value,
+        exactNewWidth,
+        rowCount,
+        updatedPitches,
+        toggledSlots
+      );
+    },
+    deleteColumnAtIndex: (colIndex: number) => {
+      if (totalCols <= 1) {
+        handleDestroyNow();
+        return;
+      }
+
+      const compactedPitches: Record<number, number> = {};
+      const compactedSlots: Record<string, boolean> = {};
+      let newColIdx = 0;
+
+      for (let oldColIdx = 0; oldColIdx < totalCols; oldColIdx++) {
+        if (oldColIdx === colIndex) continue;
+        if (customColumnPitchesPx[oldColIdx] !== undefined) {
+          compactedPitches[newColIdx] = customColumnPitchesPx[oldColIdx];
+        }
+        for (let rIdx = 0; rIdx < rowCount; rIdx++) {
+          if (toggledSlots[`${rIdx}-${oldColIdx}`]) {
+            compactedSlots[`${rIdx}-${newColIdx}`] = true;
+          }
+        }
+        newColIdx++;
+      }
+
+      const targetCols = Math.max(1, totalCols - 1);
+      const exactNewWidth = computeExactBoxWidth(
+        targetCols,
+        compactedPitches,
+        defaultPitchPx,
+        seatW
+      );
+
+      setCustomColumnPitchesPx(compactedPitches);
+      setToggledSlots(compactedSlots);
+      setCurrentWidth(exactNewWidth);
+      width.value = exactNewWidth;
+      setSelectedCols((prev) => prev.filter((c) => c !== colIndex));
+      notifyParentBounds(
+        translateX.value,
+        translateY.value,
+        exactNewWidth,
+        rowCount,
+        compactedPitches,
+        compactedSlots
+      );
+    },
   }));
 
   const rStyle = useAnimatedStyle(() => ({
@@ -756,19 +822,17 @@ export const ManualSpacingContainer = forwardRef<
       onPointerEnter={() => setIsHovered(true)}
       onPointerLeave={() => setIsHovered(false)}
     >
-      {/* Upward-expanding header + column indicator strip (excluded from box pivot & bounds) */}
       {showControls && (
         <View style={containerStyles.topExtension}>
           <View style={containerStyles.headerRow}>
             <GestureDetector gesture={dragGesture}>
-              <View style={[containerStyles.dragHeader, isDragging && { cursor: 'grabbing' as any }]}>
+              <View style={containerStyles.dragHeader}>
                 <Text style={containerStyles.headerText} numberOfLines={1}>
                   Hold to Drag (Tap headers to select multiple)
                 </Text>
               </View>
             </GestureDetector>
 
-            {/* Top-Right Cross Button */}
             <TouchableOpacity
               style={containerStyles.crossContainer}
               onPress={handleDestroyNow}
@@ -780,7 +844,6 @@ export const ManualSpacingContainer = forwardRef<
             </TouchableOpacity>
           </View>
 
-          {/* Top Edge Resize Handle */}
           <GestureDetector gesture={resizeTopGesture}>
             <View
               style={containerStyles.resizeHitTop}
@@ -829,7 +892,6 @@ export const ManualSpacingContainer = forwardRef<
         </View>
       )}
 
-      {/* Compact LOPA Seat Grid (defines pivot, width, and height) */}
       <View style={containerStyles.contentGrid}>
         {Array.from({ length: rowCount }).map((_, rIdx) => (
           <View key={`row-${rIdx}`} style={containerStyles.rowWrapper}>
@@ -879,7 +941,6 @@ export const ManualSpacingContainer = forwardRef<
         ))}
       </View>
 
-      {/* Left, Right & Bottom Resize Handles */}
       {showControls && (
         <>
           <GestureDetector gesture={resizeLeftGesture}>
@@ -981,7 +1042,7 @@ const containerStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingLeft: 22,
-    ...Platform.select({ web: { cursor: 'grab' as any } }),
+    ...Platform.select({ web: { cursor: 'move' as any } }),
   },
   headerText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
   crossContainer: {
