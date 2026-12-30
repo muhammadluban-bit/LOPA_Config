@@ -2,6 +2,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
   useWindowDimensions,
@@ -17,6 +18,11 @@ import LopaCanvas from '../components/LopaCanvas';
 import DockSpawnerItem, {
   GridViewportInfo,
 } from '../components/DockSpawnerItem';
+import {
+  DEFAULT_PITCH,
+  ManualSpacingContainerHandle,
+  PX_PER_INCH,
+} from '../components/ManualSpacingContainer';
 import { AIRCRAFT_LIST } from '../data/aircraftConfigs';
 import { useLopaCanvas } from '../hooks/useLopaCanvas';
 import PlacedItemsTable from '../components/PlacedItemsTable';
@@ -39,6 +45,7 @@ export default function New() {
     spawnPlacedItem,
     placeInZone,
     updateItemPosition,
+    updateItemDimensions,
     clearZone,
     destroyItem,
   } = useLopaCanvas('a320');
@@ -46,10 +53,73 @@ export default function New() {
   const [highlightedZoneIds, setHighlightedZoneIds] = useState<string[] | null>(
     null
   );
-
   const [dragHighlightColor, setDragHighlightColor] = useState<string | null>(
-  null
+    null
   );
+
+  // Batch pitch editor state for whichever Economy seat block has selected columns
+  const seatBlockRefs = useRef<
+    Record<string, ManualSpacingContainerHandle | null>
+  >({});
+  const [activeSeatEditor, setActiveSeatEditor] = useState<{
+    squareId: string;
+    selectedCols: number[];
+    customColumnPitchesPx: Record<number, number>;
+  } | null>(null);
+  const [tempPitchInput, setTempPitchInput] = useState<string>('');
+
+  const handleSeatBlockRef = useCallback(
+    (squareId: string, ref: ManualSpacingContainerHandle | null) => {
+      seatBlockRefs.current[squareId] = ref;
+    },
+    []
+  );
+
+  const handleSeatSelectionChange = useCallback(
+    (
+      squareId: string,
+      selectedCols: number[],
+      customColumnPitchesPx: Record<number, number>
+    ) => {
+      if (selectedCols.length === 0) {
+        setActiveSeatEditor((prev) =>
+          prev?.squareId === squareId ? null : prev
+        );
+      } else {
+        setActiveSeatEditor({
+          squareId,
+          selectedCols,
+          customColumnPitchesPx,
+        });
+      }
+    },
+    []
+  );
+
+  const handleApplyPitch = () => {
+    if (!activeSeatEditor) return;
+    const parsedIn = Number(tempPitchInput);
+    const pitchToApply =
+      !Number.isNaN(parsedIn) && tempPitchInput.trim() !== ''
+        ? parsedIn
+        : DEFAULT_PITCH / PX_PER_INCH;
+    seatBlockRefs.current[activeSeatEditor.squareId]?.applyPitchInches(
+      pitchToApply
+    );
+    setTempPitchInput('');
+  };
+
+  const handleDeleteSelectedCols = () => {
+    if (!activeSeatEditor) return;
+    seatBlockRefs.current[activeSeatEditor.squareId]?.deleteSelectedColumns();
+    setTempPitchInput('');
+  };
+
+  const handleClearSeatSelection = () => {
+    if (!activeSeatEditor) return;
+    seatBlockRefs.current[activeSeatEditor.squareId]?.clearSelection();
+    setTempPitchInput('');
+  };
 
   const handleDragStateChange = (
     allowedZoneIds: string[] | null,
@@ -153,7 +223,6 @@ export default function New() {
       });
     }
   };
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <View style={stilo.container}>
@@ -174,7 +243,69 @@ export default function New() {
             </TouchableOpacity>
           </View>
         </View>
+
         <View style={[stilo.box, stilo.box1, { overflow: 'hidden' }]}>
+          {/* Floating Pitch Editor Overlay when seat columns are selected */}
+          {activeSeatEditor && activeSeatEditor.selectedCols.length > 0 && (
+            <View style={localStyles.pitchEditorOverlay}>
+              <Text style={localStyles.pitchEditorTitle}>
+                Selected:{' '}
+                {activeSeatEditor.selectedCols
+                  .map((idx) => `C${idx + 1}`)
+                  .join(', ')}
+              </Text>
+              <View style={localStyles.pitchEditorRow}>
+                <TextInput
+                  style={localStyles.pitchInput}
+                  value={tempPitchInput}
+                  placeholder="Pitch (in)"
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="numeric"
+                  onChangeText={setTempPitchInput}
+                />
+                <TouchableOpacity
+                  style={localStyles.pitchApplyBtn}
+                  onPress={handleApplyPitch}>
+                  <Text style={localStyles.buttonText}>Apply to All</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    localStyles.pitchApplyBtn,
+                    { backgroundColor: '#64748b' },
+                  ]}
+                  onPress={handleClearSeatSelection}>
+                  <Text style={localStyles.buttonText}>Clear</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    localStyles.pitchApplyBtn,
+                    { backgroundColor: '#ef4444' },
+                  ]}
+                  onPress={handleDeleteSelectedCols}>
+                  <Text style={localStyles.buttonText}>Delete</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={localStyles.pitchInfoRow}>
+                {activeSeatEditor.selectedCols.map((idx) => {
+                  const currentPitchPx =
+                    activeSeatEditor.customColumnPitchesPx[idx] ??
+                    DEFAULT_PITCH;
+                  const currentPitchIn =
+                    Math.round((currentPitchPx / PX_PER_INCH) * 10) / 10;
+                  return (
+                    <Text
+                      key={`pitch-info-${idx}`}
+                      style={localStyles.pitchInfoText}>
+                      C{idx + 1}:{' '}
+                      <Text style={{ color: '#38bdf8' }}>{currentPitchIn}"</Text>
+                    </Text>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
           <View style={stilo.controls}>
             <Pressable
               style={[
@@ -274,6 +405,9 @@ export default function New() {
                     onDragMove={updateItemPosition}
                     onClearZone={clearZone}
                     onDestroyItem={destroyItem}
+                    onUpdateDimensions={updateItemDimensions}
+                    onSeatSelectionChange={handleSeatSelectionChange}
+                    onSeatBlockRef={handleSeatBlockRef}
                   />
                 </View>
               </View>
@@ -288,7 +422,10 @@ export default function New() {
           <AircraftSelector
             options={AIRCRAFT_LIST}
             selectedId={activeAircraft.id}
-            onSelect={selectAircraft}
+            onSelect={(id) => {
+              setActiveSeatEditor(null);
+              selectAircraft(id);
+            }}
           />
 
           <View style={localStyles.selectorContainer}>
@@ -364,5 +501,59 @@ const localStyles = StyleSheet.create({
     gap: 14,
     marginTop: 14,
     zIndex: 100,
+  },
+  pitchEditorOverlay: {
+    position: 'absolute',
+    top: 10,
+    left: 14,
+    backgroundColor: '#1e293b',
+    padding: 10,
+    borderRadius: 8,
+    zIndex: 999,
+    borderWidth: 1,
+    borderColor: '#475569',
+    alignItems: 'center',
+  },
+  pitchEditorTitle: {
+    color: '#fff',
+    marginBottom: 6,
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  pitchEditorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pitchInput: {
+    backgroundColor: '#fff',
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    width: 82,
+    textAlign: 'center',
+    color: '#000',
+    fontSize: 12,
+  },
+  pitchApplyBtn: {
+    backgroundColor: '#22c55e',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 4,
+  },
+  pitchInfoRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#334155',
+    paddingTop: 6,
+  },
+  pitchInfoText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

@@ -115,7 +115,7 @@ export function resolveZoneDrop(
       other.parentRectId === zone.id
   );
 
-  if (!isVertical) {
+    if (!isVertical) {
     const finalX = resolveAxisTopLeft(
       dropLeft,
       itemWidth,
@@ -124,8 +124,34 @@ export function resolveZoneDrop(
       neighbors.map((n) => ({ start: n.xPos, size: n.typeConfig.width }))
     );
     if (finalX === null) return null;
-    return { x: finalX, y: zone.top + (zone.height - itemHeight) / 2 };
+
+    const topY = zone.top;
+    const midY = zone.top + (zone.height - itemHeight) / 2;
+    const botY = zone.top + zone.height - itemHeight;
+
+    // When the item reaches maximum row capacity for the zone (slack < 1 seat height),
+    // always center it vertically in the middle of the zone.
+    const remainingSlack = zone.height - itemHeight;
+    if (remainingSlack < 38) {
+      return { x: finalX, y: midY };
+    }
+
+    // Otherwise, snap Y to the nearest of: very top edge, middle, or very bottom edge
+    const candidates = [topY, midY, botY];
+    let snappedY = midY;
+    let minDist = Math.abs(dropTop - midY);
+
+    for (const candidate of candidates) {
+      const dist = Math.abs(dropTop - candidate);
+      if (dist < minDist) {
+        minDist = dist;
+        snappedY = candidate;
+      }
+    }
+
+    return { x: finalX, y: snappedY };
   }
+
 
   const finalY = resolveAxisTopLeft(
     dropTop,
@@ -138,7 +164,6 @@ export function resolveZoneDrop(
   return { x: zone.left + (zone.width - itemWidth) / 2, y: finalY };
 }
 
-
 export const PX_PER_STA = 2; // Matches Grid.tsx (200px = STA 100)
 
 export function formatTopLeftReadout(x: number, y: number): string {
@@ -148,27 +173,27 @@ export function formatTopLeftReadout(x: number, y: number): string {
   return `STA ${sta}, Y ${yCoord}`;
 }
 
-export const Y_SCALE_FACTOR = 1; //this is where you visually change width
+export const Y_SCALE_FACTOR = 1; // this is where you visually change width
 
 export function toVisualY(logicalY: number, yScale = Y_SCALE_FACTOR): number {
   'worklet';
   return logicalY * yScale;
 }
 
-//Function to convert into Px 
-type LengthUnit = "mm" | "cm" | "m" | "in";
+// Function to convert into Px
+type LengthUnit = 'mm' | 'cm' | 'm' | 'in';
 const UNIT_FACTORS: Record<LengthUnit, number> = {
   in: 1,
-  m: 1/0.0254,
-  cm: 1/2.54,
-  mm: 1/25.4,
+  m: 1 / 0.0254,
+  cm: 1 / 2.54,
+  mm: 1 / 25.4,
 };
 
-export function Inch(value: number, unit: LengthUnit="in"): number {
-  return value * UNIT_FACTORS[unit]*PX_PER_STA;// every inch is 2 pixels
+export function Inch(value: number, unit: LengthUnit = 'in'): number {
+  return value * UNIT_FACTORS[unit] * PX_PER_STA; // every inch is 2 pixels
 }
 
-//Allowed Zones for Draggable Squares:
+// Allowed Zones for Draggable Squares:
 export function isZoneAllowed(
   zoneId: string,
   allowedZoneIds?: string[]
@@ -177,4 +202,3 @@ export function isZoneAllowed(
   if (!allowedZoneIds) return true;
   return allowedZoneIds.includes(zoneId);
 }
-

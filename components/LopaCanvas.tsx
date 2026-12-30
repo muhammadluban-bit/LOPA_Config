@@ -1,10 +1,14 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { AircraftConfig, PlacedItem } from '../types/lopa';
+import { AircraftConfig, PlacedItem, SeatGridState } from '../types/lopa';
 import { Y_SCALE_FACTOR } from '../utils/layoutMath';
 import DashedRectangle from './DashedRectangle';
 import DraggableSquare from './DraggableSquare';
 import FuselageMask from './FuselageMask';
+import {
+  ManualSpacingContainer,
+  ManualSpacingContainerHandle,
+} from './ManualSpacingContainer';
 
 interface LopaCanvasProps {
   aircraft: AircraftConfig;
@@ -15,11 +19,8 @@ interface LopaCanvasProps {
   isHandToolActive: boolean;
   yScale?: number;
   highlightedZoneIds: string[] | null;
-  highlightColor?:string;
-  onDragStateChange: (
-    allowedZoneIds: string[] | null,
-    color?: string
-   ) => void;
+  highlightColor?: string;
+  onDragStateChange: (allowedZoneIds: string[] | null, color?: string) => void;
   onPlaceInZone: (
     squareId: string,
     rectId: string,
@@ -29,7 +30,20 @@ interface LopaCanvasProps {
   onDragMove: (squareId: string, x: number, y: number) => void;
   onClearZone: (squareId: string) => void;
   onDestroyItem: (squareId: string) => void;
-  
+  onUpdateDimensions?: (
+    squareId: string,
+    nextX: number,
+    nextY: number,
+    nextWidth: number,
+    nextHeight: number,
+    seatGridState: SeatGridState
+  ) => void;
+  onSeatSelectionChange?: (
+    squareId: string,
+    selectedCols: number[],
+    customColumnPitchesPx: Record<number, number>
+  ) => void;
+  onSeatBlockRef?: (squareId: string, ref: ManualSpacingContainerHandle | null) => void;
 }
 
 export default function LopaCanvas({
@@ -47,6 +61,9 @@ export default function LopaCanvas({
   onDragMove,
   onClearZone,
   onDestroyItem,
+  onUpdateDimensions,
+  onSeatSelectionChange,
+  onSeatBlockRef,
 }: LopaCanvasProps) {
   const { canvasWidth, canvasHeight, zones } = aircraft;
   const visualCanvasHeight = canvasHeight * yScale;
@@ -71,8 +88,8 @@ export default function LopaCanvas({
               ]
             : [{ scale: zoom }],
         },
-      ]}>
-      
+      ]}
+    >
       {/* Dashed Drop Zones */}
       {zones.map((rect) => {
         const visualTop = rect.top * yScale;
@@ -91,7 +108,8 @@ export default function LopaCanvas({
                 width: rect.width,
                 height: visualHeight,
               },
-            ]}>
+            ]}
+          >
             <Text style={styles.rectLabel}>{rect.label}</Text>
             <DashedRectangle
               width={rect.width}
@@ -103,31 +121,7 @@ export default function LopaCanvas({
         );
       })}
 
-      {/* Placed Interactive Squares */}
-      {squares.map((square) => (
-        <DraggableSquare
-          key={square.id}
-          item={square}
-          allItems={squares}
-          zones={zones}
-          canvasWidth={canvasWidth}
-          canvasHeight={canvasHeight}
-          defaultSpawnX={square.xPos}
-          defaultSpawnY={square.yPos}
-          zoom={zoom}
-          yScale={yScale}
-          isMobile={isMobile}
-          disabled={isHandToolActive}
-          onDragStateChange={onDragStateChange}
-          onPlacedInZone={onPlaceInZone}
-          onDragMove={onDragMove}
-          onClearZone={() => onClearZone(square.id)}
-          onSpawnNext={() => {}}
-          onDestroy={() => onDestroyItem(square.id)}
-          isDockMenuMode={false}
-        />
-      ))}
-      {/* TOPMOST FUSELAGE MASK */}
+      {/* FUSELAGE MASK (Below placed items so seat menus never clip) */}
       {aircraft.fuselage && (
         <View
           pointerEvents="none"
@@ -137,8 +131,8 @@ export default function LopaCanvas({
             left: 0,
             width: canvasWidth,
             height: canvasHeight * yScale,
-            zIndex: 9999,
-            elevation: 9999,
+            zIndex: 5,
+            elevation: 5,
           }}
         >
           <FuselageMask
@@ -147,6 +141,54 @@ export default function LopaCanvas({
             config={aircraft.fuselage}
           />
         </View>
+      )}
+
+      {/* Placed Interactive Squares & Economy Seat Containers (Topmost Layer) */}
+      {squares.map((square) =>
+        square.typeConfig.type === 'sea-eco' ? (
+          <ManualSpacingContainer
+            key={square.id}
+            ref={(ref) => onSeatBlockRef?.(square.id, ref)}
+            item={square}
+            allItems={squares}
+            zones={zones}
+            canvasWidth={canvasWidth}
+            canvasHeight={canvasHeight}
+            zoom={zoom}
+            yScale={yScale}
+            isMobile={isMobile}
+            disabled={isHandToolActive}
+            onDragStateChange={onDragStateChange}
+            onPlacedInZone={onPlaceInZone}
+            onDragMove={onDragMove}
+            onClearZone={onClearZone}
+            onDestroy={onDestroyItem}
+            onDimensionsChange={onUpdateDimensions}
+            onSelectionChange={onSeatSelectionChange}
+          />
+        ) : (
+          <DraggableSquare
+            key={square.id}
+            item={square}
+            allItems={squares}
+            zones={zones}
+            canvasWidth={canvasWidth}
+            canvasHeight={canvasHeight}
+            defaultSpawnX={square.xPos}
+            defaultSpawnY={square.yPos}
+            zoom={zoom}
+            yScale={yScale}
+            isMobile={isMobile}
+            disabled={isHandToolActive}
+            onDragStateChange={onDragStateChange}
+            onPlacedInZone={onPlaceInZone}
+            onDragMove={onDragMove}
+            onClearZone={() => onClearZone(square.id)}
+            onSpawnNext={() => {}}
+            onDestroy={() => onDestroyItem(square.id)}
+            isDockMenuMode={false}
+          />
+        )
       )}
     </View>
   );

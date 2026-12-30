@@ -24,13 +24,11 @@ export interface ZoneRect {
   height: number;
 }
 
-export interface AircraftConfig {
-  id: string;
-  name: string;
-  canvasWidth: number;
-  canvasHeight: number;
-  zones: ZoneRect[];
-  catalog: CatalogCategory[];
+export interface SeatGridState {
+  cols: number;
+  rows: number;
+  customColumnPitchesPx: Record<number, number>;
+  toggledSlots: Record<string, boolean>;
 }
 
 export interface PlacedItem {
@@ -47,7 +45,8 @@ export interface PlacedItem {
     width: number;
     height: number;
     allowedZoneIds?: string[];
-  }; 
+  };
+  seatGridState?: SeatGridState;
 }
 
 export interface FuselageConfig {

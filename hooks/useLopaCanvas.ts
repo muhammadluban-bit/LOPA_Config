@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { AIRCRAFT_CONFIGS } from '../data/aircraftConfigs';
-import { CatalogCategory, ItemSubType, PlacedItem } from '../types/lopa';
+import { CatalogCategory, ItemSubType, PlacedItem, SeatGridState } from '../types/lopa';
 
 let spawnCounter = 0;
 const makeSpawnId = (subTypeId: string) =>
@@ -19,17 +19,16 @@ function buildInitialSpawnerKeys(): Record<string, string> {
 }
 
 export function useLopaCanvas(initialAircraftId = 'a320') {
-  const [selectedAircraftId, setSelectedAircraftId] = useState(initialAircraftId); // aircraft you selected from dropdown (a320 default)
-  const [activeCategoryIdx, setActiveCategoryIdx] = useState(0); // tab LAV, SEA, etc.
+  const [selectedAircraftId, setSelectedAircraftId] = useState(initialAircraftId);
+  const [activeCategoryIdx, setActiveCategoryIdx] = useState(0);
 
-  // Stores placed squares separately per aircraft ID
   const [layoutsByAircraft, setLayoutsByAircraft] = useState<
     Record<string, PlacedItem[]>
-  >({}); //dictionary ({ a320: [...], b777: [...] })
+  >({});
 
   const [spawnerKeys, setSpawnerKeys] = useState<Record<string, string>>(
     buildInitialSpawnerKeys
-  ); //e.g. {'lav-a': 'spawn-lav-a-1734284500-1','lav-d': 'spawn-lav-d-1734284500-2'}
+  );
 
   const aircraftConfig = AIRCRAFT_CONFIGS[selectedAircraftId];
 
@@ -42,8 +41,8 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
   };
 
   const activeCategory =
-    activeAircraft.catalog[activeCategoryIdx] ?? activeAircraft.catalog[0];//categories available from activeAircraft
-  const squares = layoutsByAircraft[selectedAircraftId] ?? []; //id, isPlaced, parentRectId etc.(see const)
+    activeAircraft.catalog[activeCategoryIdx] ?? activeAircraft.catalog[0];
+  const squares = layoutsByAircraft[selectedAircraftId] ?? [];
 
   const selectAircraft = useCallback((aircraftId: string) => {
     setSelectedAircraftId(aircraftId);
@@ -121,12 +120,41 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
     [updateCurrentSquares]
   );
 
-
   const updateItemPosition = useCallback(
     (squareId: string, x: number, y: number) => {
       updateCurrentSquares((prev) =>
         prev.map((sq) =>
           sq.id === squareId ? { ...sq, xPos: x, yPos: y } : sq
+        )
+      );
+    },
+    [updateCurrentSquares]
+  );
+
+  const updateItemDimensions = useCallback(
+    (
+      squareId: string,
+      nextX: number,
+      nextY: number,
+      nextWidth: number,
+      nextHeight: number,
+      seatGridState: SeatGridState
+    ) => {
+      updateCurrentSquares((prev) =>
+        prev.map((sq) =>
+          sq.id === squareId
+            ? {
+                ...sq,
+                xPos: nextX,
+                yPos: nextY,
+                typeConfig: {
+                  ...sq.typeConfig,
+                  width: nextWidth,
+                  height: nextHeight,
+                },
+                seatGridState,
+              }
+            : sq
         )
       );
     },
@@ -141,12 +169,12 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
   );
 
   const spawnPlacedItem = useCallback(
-  (
-    sub: ItemSubType,
-    category: CatalogCategory,
-    rectId: string,
-    finalX: number,
-    finalY: number,
+    (
+      sub: ItemSubType,
+      category: CatalogCategory,
+      rectId: string,
+      finalX: number,
+      finalY: number
     ) => {
       const newId = makeSpawnId(sub.id);
       updateCurrentSquares((prev) => [
@@ -163,15 +191,13 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
             color: category.color,
             width: sub.width,
             height: sub.height,
-            allowedZoneIds: sub.allowedZoneIds
-            },
+            allowedZoneIds: sub.allowedZoneIds,
           },
-        ]);
-      },
-      [updateCurrentSquares]
+        },
+      ]);
+    },
+    [updateCurrentSquares]
   );
-
-
 
   return {
     activeAircraft,
@@ -185,6 +211,7 @@ export function useLopaCanvas(initialAircraftId = 'a320') {
     placeInZone,
     clearZone,
     updateItemPosition,
+    updateItemDimensions,
     destroyItem,
     spawnPlacedItem,
   };
